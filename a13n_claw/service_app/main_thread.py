@@ -117,11 +117,12 @@ def safe_revision_config(
     original = AgentConfig.model_validate(source)
     data = original.model_dump(mode="json")
     data["user_questions"] = False
+    data["async_user_questions"] = False
     if summarize:
         data["summarize"] = True
     defaults = {
         (group.key, tool.key): tool.default_permission
-        for group in catalog(frozenset()).items
+        for group in catalog().items
         for tool in group.tools
     }
     for group_name, group in data["toolsets"].items():
@@ -516,7 +517,7 @@ async def _wake(
         if not eligible(thread, last) or (paused(last) and (delivery_id is None or unread_only)):
             await link_delivery(session, claw, delivery_id, None)
             return
-        if not paused(last) and await pending_entries(session, thread.id, limit=1):
+        if not paused(last) and await pending_entries(session, thread.id, limit=1, auto_start=True):
             # Native eligible work always gets the next Run before an App wake.
             await link_delivery(session, claw, delivery_id, None)
             return

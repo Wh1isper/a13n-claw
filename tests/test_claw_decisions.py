@@ -40,6 +40,13 @@ def test_safe_revision_denies_explicit_and_inherited_asks_and_review_fallbacks()
     assert safe.reviewer.rules["shell.exec"].on_flagged == "deny"
 
 
+@pytest.mark.parametrize("summarize,guard", [(True, False), (False, True)])
+def test_main_and_worker_disable_async_questions(summarize, guard):
+    config = AgentConfig(model="fixture", async_user_questions=True).model_dump(mode="json")
+    safe = safe_revision_config(config, summarize=summarize, guard=guard)
+    assert safe.async_user_questions is False
+
+
 def test_enable_shell_review_without_authored_reviewer():
     config = AgentConfig(model="fixture").model_dump(mode="json")
     safe = safe_revision_config(
@@ -182,7 +189,7 @@ def test_native_spawn_tool_hook_rejects_guard_removal_before_callback():
             ]
         )
 
-    native = SpawnCapability(spawn, AgentConfig(model="fixture"))
+    native = SpawnCapability(spawn, AgentConfig(model="fixture"), realtime_parent=False)
     agent = Agent(
         FunctionModel(model),
         toolsets=[native.get_toolset()],

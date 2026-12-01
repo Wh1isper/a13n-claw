@@ -43,9 +43,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "a13n-envd-client", specifier = ">=0.8.4,<0.9" },
-    { name = "a13n-harness", specifier = ">=0.45.0,<1" },
+    { name = "a13n-harness", specifier = ">=0.48.0,<1" },
     { name = "a13n-logging", specifier = ">=0.2,<0.3" },
-    { name = "a13n-service", specifier = ">=0.7.0,<0.8.0" },
+    { name = "a13n-service", specifier = ">=0.8.0,<0.9.0" },
     { name = "alembic", specifier = ">=1.17.1,<2" },
     { name = "fastapi", specifier = ">=0.116,<1" },
     { name = "httpx", specifier = ">=0.28,<1" },
@@ -86,7 +86,7 @@ wheels = [
 
 [[package]]
 name = "a13n-harness"
-version = "0.45.0"
+version = "0.48.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "a13n-envd-client" },
@@ -123,9 +123,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/9d/2cd4d055fc82bf11889e1d86655a3abb6f1d71b7c1bd536c8b914e1241ba/a13n_harness-0.45.0.tar.gz", hash = "sha256:a88af09506b70a391e46525ff93a2ad40579c5c87483ef3dd67372d54badd6be", size = 1699637, upload-time = "2026-11-27T09:47:57.715Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/98/0f22754224811c2d807e79990eb5f823b5c16c21460b5030b36877903a51/a13n_harness-0.48.0.tar.gz", hash = "sha256:30483c0cb504f8450fd60516ba84ca5dcb6fe54ae589e64e4a58f14161f20ca2", size = 1725552, upload-time = "2026-12-01T02:45:46.115Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/1f/77ff06d13b772210546f439f90c2f7127373d9b605e868fa137ce3c8c86a/a13n_harness-0.45.0-py3-none-any.whl", hash = "sha256:1ebca70095413cb73c2f6325ebdfdb09cee2f28c0447f17dbc7a43f5f8213400", size = 1154665, upload-time = "2026-11-27T09:47:55.423Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/0d/5c171c942c296f7dd9facf526227e6fc2e0ec8012022b5c57a59985a79dc/a13n_harness-0.48.0-py3-none-any.whl", hash = "sha256:96f3b67709bae86157b767149cfcff52bf53967f50f8cf37ff4bf671938e63ef", size = 1170160, upload-time = "2026-12-01T02:45:43.44Z" },
 ]
 
 [package.optional-dependencies]
@@ -153,7 +153,7 @@ wheels = [
 
 [[package]]
 name = "a13n-service"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "a13n-envd-client" },
@@ -205,14 +205,14 @@ dependencies = [
     { name = "websockets" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c9/4c/9d6325584c43755c1eb2463577b60ccfe30bdf55fe971c70950b712f066d/a13n_service-0.7.0.tar.gz", hash = "sha256:4475c860079138c2587845aa8240bb3859f47283965304b459603b94eee1a5a3", size = 6695779, upload-time = "2026-11-27T10:01:53.06Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/1c/797b7c00a9b3154345faf4a745267059102248dc4ad5f38b0b116b060a6b/a13n_service-0.8.0.tar.gz", hash = "sha256:05a06370150f96e39357494b5b32130bce72e6ca16fb9c0a3b91ff7cf29348b3", size = 6897655, upload-time = "2026-12-01T02:59:01.992Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5b/70/e40300e51adcc3bea4053b10faa5756f0d29fe9302c211615c1fac76584b/a13n_service-0.7.0-py3-none-any.whl", hash = "sha256:dcef541e38ee06fc98ebc17d558189bd555f13de3e76fd1c77da7b0280297939", size = 6426916, upload-time = "2026-11-27T10:01:51.054Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/e7/d0025c2b66326279ce000aea8bb962756aefa376159ddd38b169c6f64221/a13n_service-0.8.0-py3-none-any.whl", hash = "sha256:ebb286149c9abb37da3744179e7cea88d8c11bc8c6ce71c7505be6390d7f0762", size = 6588934, upload-time = "2026-12-01T02:59:00.059Z" },
 ]
 
 [[package]]
 name = "a13n-stream-protocol"
-version = "0.45.0"
+version = "0.48.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "a13n-harness" },
@@ -221,9 +221,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-ai-slim" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/77/1483d8e99a5d520f43920e72e8c3c6e122a5bc507e640d44e5dd7238e7e2/a13n_stream_protocol-0.45.0.tar.gz", hash = "sha256:352330490c12ac5e2ac9bf69fa535672929c990b6b52e884ccdf6f3f38cb023f", size = 75467, upload-time = "2026-11-27T09:47:59.09Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/3c/8e17ff42283f9e0ac44110a373c318664ae0424b16475def74bf4246f41c/a13n_stream_protocol-0.48.0.tar.gz", hash = "sha256:dcafc1318580d5e8c623172ce2651366e11c55cb6f9021c57454315f5ad611a2", size = 81753, upload-time = "2026-12-01T02:45:47.333Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/9e/0e5c804c4ce33a6b59aaa48d5c05c28467abc76e450ca470f076de8b5431/a13n_stream_protocol-0.45.0-py3-none-any.whl", hash = "sha256:6cb59613b49c85fdda05eeab395dad6772d9eede0a5b268f2df2c1660a85eed0", size = 35081, upload-time = "2026-11-27T09:47:56.66Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/cc/a3cf90d2c38cad69f690d4c81ea46490c22c72efe1a977dd775dda13c13e/a13n_stream_protocol-0.48.0-py3-none-any.whl", hash = "sha256:d543c088dff6c60630163e690f3291cfc47a7d03fd3317a9549cd8e34d3dfdef", size = 39155, upload-time = "2026-12-01T02:45:44.913Z" },
 ]
 
 [[package]]
