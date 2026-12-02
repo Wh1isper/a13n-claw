@@ -552,7 +552,7 @@ async def _wake(
         delivery="next_run",
         agent_id=agent.id,
         agent_revision_id=selected_revision(claw, agent),
-        payload=payload(text),
+        input=payload(text),
         options=run_options,
     )
     if thread is not None:
