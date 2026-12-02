@@ -699,7 +699,7 @@ def exercise_lifecycle(
                         position=999999,
                         principal_id=account["id"],
                         authority=source.authority,
-                        payload={},
+                        input={},
                         size=0,
                         options={},
                         origin_run_id=main["id"],
@@ -1019,7 +1019,7 @@ def exercise_lifecycle(
             "/threads",
             {
                 "agent_id": agent["id"],
-                "payload": {"content": [{"type": "text", "text": "Native usage probe"}]},
+                "input": {"content": [{"type": "text", "text": "Native usage probe"}]},
                 "options": {"labels": labels},
             },
             headers={"Idempotency-Key": uuid4().hex, **principal},

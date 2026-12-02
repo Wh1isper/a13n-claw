@@ -266,7 +266,7 @@ async def start_fresh(
     body = app_threads.NewThread(
         agent_id=agent.id,
         agent_revision_id=main_thread.selected_revision(claw, agent),
-        payload=main_thread.payload(row.prompt),
+        input=main_thread.payload(row.prompt),
         options=await main_thread.options(session, claw, agent, role="scheduled"),
         session_id=claw.schedule_session_id,
         environments=main_thread.project_mounts(claw),

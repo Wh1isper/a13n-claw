@@ -305,7 +305,7 @@ async def retry(
             delivery="next_run",
             agent_id=agent.id,
             agent_revision_id=main_thread.selected_revision(claw, agent),
-            payload=main_thread.payload(
+            input=main_thread.payload(
                 "The user requested a retry of the preceding failed Main Run. "
                 "Review its context and continue safely."
             ),
