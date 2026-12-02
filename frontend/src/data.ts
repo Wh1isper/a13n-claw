@@ -59,6 +59,8 @@ export interface Activity {
 }
 export interface Overview {
   claw: Claw;
+  agent_name: string | null;
+  model: string | null;
   unread: number;
   read: number;
   main: Activity | null;
@@ -155,10 +157,10 @@ export function url(
   return query.size ? `${path}?${query}` : path;
 }
 export const clawPath = (id: string) => `/claws/${encodeURIComponent(id)}`;
-export const appPath = (workspace: string, page: string) =>
-  page === "settings"
-    ? `/workspace/${workspace}/settings/app.a13n.claw.settings`
-    : `/workspace/${workspace}/apps/a13n.claw/${page}`;
+export const appPath = (workspace: string, ...segments: string[]) =>
+  `/workspace/${workspace}/apps/a13n.claw/claws${segments.map((part) => `/${encodeURIComponent(part)}`).join("")}`;
+export const clawTabPath = (workspace: string, id: string, tab: string) =>
+  url(appPath(workspace, id), { tab: tab === "overview" ? null : tab });
 export const threadPath = (
   workspace: string,
   session: string,
@@ -167,10 +169,34 @@ export const threadPath = (
 ) =>
   `/workspace/${workspace}/sessions/${session}/threads/${thread}${run ? `/runs/${run}` : ""}`;
 
+export class AppError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface ClawListItem extends Claw {
+  summary: {
+    agent_name: string | null;
+    model: string | null;
+    unread_deliveries: number;
+    connector_count: number;
+    schedule_count: number;
+    enabled_schedule_count: number;
+    attention_count: number;
+    main_thread_state: string;
+    last_activity_at: string;
+  };
+}
+
 export async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(
+    throw new AppError(
+      response.status,
       body?.error?.message ?? `Request failed (${response.status})`,
     );
   }

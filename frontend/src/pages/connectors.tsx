@@ -1,3 +1,4 @@
+import { StatePill } from "../console-compat";
 import {
   Button,
   Checkbox,
@@ -14,7 +15,7 @@ import {
   FormSection,
   Input,
   Loading,
-  Page,
+  Link,
   Rail,
   RailRow,
   RailSection,
@@ -25,22 +26,24 @@ import {
   Textarea,
   useAccess,
   useApp,
+  useNavigate,
   useToast,
 } from "@a13n/console";
 import styles from "../app.module.css";
 import { useCopy } from "../copy";
 import {
+  AppError,
   appPath,
+  clawTabPath,
   clawPath,
   url,
   useRead,
-  useSelection,
   useWrite,
   type Claw,
   type Collection,
   type Connector,
 } from "../data";
-import { ClawLink, ClawScope, DateTime, Pager, Status } from "../primitives";
+import { ClawNotFound, ClawLink, DateTime, Pager } from "../primitives";
 import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
@@ -78,60 +81,40 @@ function EndpointControl({
   );
 }
 
-export function ConnectorsPage() {
-  const { params } = useSelection();
-  const id = params.get("connector");
-  return (
-    <ClawScope>
-      {(claw, picker) =>
-        id ? (
-          <ConnectorRoute key={id} claw={claw} id={id} />
-        ) : (
-          <ConnectorList key={claw.id} claw={claw} picker={picker} />
-        )
-      }
-    </ClawScope>
-  );
-}
-
 function credentialState(row: Connector) {
   return row.credential_configured ? "saved" : "not configured";
 }
 
-function ConnectorList({
-  claw,
-  picker,
-}: {
-  claw: Claw;
-  picker: React.ReactNode;
-}) {
+export function ConnectorList({ claw }: { claw: Claw }) {
   const { copy } = useCopy();
   const { can } = useAccess();
-  const { select } = useSelection();
+  const { workspaceId } = useApp();
+  const navigate = useNavigate();
   const [pages, setPages] = React.useState<string[]>([]);
   const query = useRead<Collection<Connector>>(
     url(`${clawPath(claw.id)}/connectors`, { cursor: pages.at(-1) }),
     5000,
   );
   const add = (
-    <Button onClick={() => select({ connector: "new" })}>
+    <Button
+      onClick={() =>
+        navigate(appPath(workspaceId!, claw.id, "connectors", "new"))
+      }
+    >
       {copy("New connector", "新建连接器")}
     </Button>
   );
   return (
-    <Page
-      title={copy("Connectors", "连接器")}
-      description={copy(
-        "Control platform intake and credentials.",
-        "管理平台接收和凭据。",
-      )}
-      actions={
-        <div className={`${styles.actions} ${styles.headerActions}`}>
-          {picker}
-          {can("admin") && !!query.data?.items.length && add}
-        </div>
-      }
-    >
+    <div className={styles.tabBody}>
+      <div className={styles.tabHeading}>
+        <p className={styles.muted}>
+          {copy(
+            "Control platform intake and credentials.",
+            "管理消息接入和凭据。",
+          )}
+        </p>
+        {can("admin") && !!query.data?.items.length && add}
+      </div>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
@@ -150,17 +133,15 @@ function ConnectorList({
           <ResourceTable
             caption={copy("Connectors", "连接器")}
             items={query.data.items}
-            onRowActivate={(row) => select({ connector: row.id })}
+            onRowActivate={(row) =>
+              navigate(appPath(workspaceId!, claw.id, "connectors", row.id))
+            }
             columns={[
               {
                 label: copy("Name", "名称"),
                 tone: "primary",
                 render: (row) => (
-                  <ClawLink
-                    id={claw.id}
-                    page="connectors"
-                    query={{ connector: row.id }}
-                  >
+                  <ClawLink id={claw.id} page="connectors" resource={row.id}>
                     <Icon name="plug" />
                     {row.name}
                   </ClawLink>
@@ -176,18 +157,18 @@ function ConnectorList({
               {
                 label: copy("State", "状态"),
                 render: (row) => (
-                  <Status state={row.enabled ? "enabled" : "disabled"} />
+                  <StatePill state={row.enabled ? "enabled" : "disabled"} />
                 ),
               },
               {
                 label: copy("Credential", "凭据"),
-                render: (row) => <Status state={credentialState(row)} />,
+                render: (row) => <StatePill state={credentialState(row)} />,
               },
               {
                 label: copy("Listener", "监听状态"),
                 render: (row) =>
                   row.listener_status ? (
-                    <Status state={row.listener_status} />
+                    <StatePill state={row.listener_status} />
                   ) : (
                     "—"
                   ),
@@ -205,21 +186,23 @@ function ConnectorList({
           />
         </>
       )}
-    </Page>
+    </div>
   );
 }
 
-function ConnectorRoute({ claw, id }: { claw: Claw; id: string }) {
+export function ConnectorRoute({ claw, id }: { claw: Claw; id: string }) {
   const { can } = useAccess();
   const { copy } = useCopy();
-  const { select } = useSelection();
+  const { workspaceId } = useApp();
+  const navigate = useNavigate();
   const query = useRead<Connector>(
     id === "new"
       ? null
       : `${clawPath(claw.id)}/connectors/${encodeURIComponent(id)}`,
     5000,
   );
-  const close = () => select({ connector: null });
+  const close = () =>
+    navigate(clawTabPath(workspaceId!, claw.id, "connectors"));
   if (id === "new")
     return can("admin") ? (
       <ConnectorEditor claw={claw} close={close} />
@@ -236,7 +219,12 @@ function ConnectorRoute({ claw, id }: { claw: Claw; id: string }) {
       />
     );
   if (query.isPending) return <Loading page />;
-  if (query.isError) return <ErrorPage error={query.error} />;
+  if (query.isError)
+    return query.error instanceof AppError && query.error.status === 404 ? (
+      <ClawNotFound />
+    ) : (
+      <ErrorPage error={query.error} />
+    );
   return <ConnectorEditor claw={claw} row={query.data} close={close} />;
 }
 
@@ -306,12 +294,12 @@ function ConnectorEditor({
     write.reset();
   };
   const allowed = can("admin");
-  const back = url(appPath(workspaceId!, "connectors"), { claw: claw.id });
+  const back = clawTabPath(workspaceId!, claw.id, "connectors");
   const endpoint = `${window.location.origin}/api/v1/apps/a13n.claw${path}/input`;
   const reason: Record<string, string> = {
     provider_unreachable: copy(
       "Could not reach the provider.",
-      "无法连接服务提供方。",
+      "无法连接供应商。",
     ),
     check_region_and_credentials: copy(
       "Check the provider region, App ID and App secret.",
@@ -331,7 +319,7 @@ function ConnectorEditor({
     ),
     provider_http_error: copy(
       "The provider returned an error.",
-      "平台返回错误。",
+      "供应商返回错误。",
     ),
     credential_unavailable: copy(
       "The stored credential could not be opened.",
@@ -344,30 +332,30 @@ function ConnectorEditor({
     <Rail>
       <RailSection title={copy("Connection status", "连接状态")}>
         <RailRow label={copy("Credential", "凭据")}>
-          <Status state={credentialState(row)} />
+          <StatePill state={credentialState(row)} />
         </RailRow>
         {row.kind === "github" && row.config.mode === "webhook" && (
           <RailRow label={copy("Webhook secret", "Webhook 密钥")}>
-            <Status
+            <StatePill
               state={row.webhook_secret_configured ? "saved" : "not configured"}
             />
           </RailRow>
         )}
         {row.listener_status && (
           <RailRow label={copy("Listener", "监听状态")}>
-            <Status state={row.listener_status} />
+            <StatePill state={row.listener_status} />
           </RailRow>
         )}
         {row.egress_status && (
           <RailRow label={copy("Session credential", "会话凭据")}>
-            <Status state={row.egress_status} />
+            <StatePill state={row.egress_status} />
           </RailRow>
         )}
         {row.egress_failure && (
           <p role="alert">
             {copy(
               "Session credential synchronization failed. Claw will retry; rotate or revoke the credential at the provider if access must end immediately.",
-              "会话凭据同步失败，Claw 将重试。如需立即终止访问，请在平台侧轮换或撤销凭据。",
+              "会话凭据同步失败，Claw 将重试。如需立即终止访问，请在供应商处轮换或撤销凭据。",
             )}
           </p>
         )}
@@ -389,12 +377,12 @@ function ConnectorEditor({
         )}
         {check.data && (
           <p role="status">
-            <Status state={check.data.state} />{" "}
+            <StatePill state={check.data.state} />{" "}
             {check.data.reason
               ? (reason[check.data.reason] ??
                 copy(
                   "The provider did not confirm connectivity.",
-                  "平台未确认连接。",
+                  "供应商未确认连接。",
                 ))
               : ""}{" "}
             {check.data.http_status ? `HTTP ${check.data.http_status}` : ""}
@@ -413,7 +401,7 @@ function ConnectorEditor({
                 triggerVariant="outline"
                 description={copy(
                   "Claw queues removal of the Session credential. Rotate or revoke the credential at the provider if access must end immediately.",
-                  "Claw 将排队移除会话凭据。如需立即终止访问，请在平台侧轮换或撤销凭据。",
+                  "Claw 将排队移除会话凭据。如需立即终止访问，请在供应商处轮换或撤销凭据。",
                 )}
                 trigger={copy("Remove credential", "移除凭据")}
                 action={() =>
@@ -448,7 +436,7 @@ function ConnectorEditor({
               triggerVariant="outline"
               description={copy(
                 "Intake stops and Session credential removal is queued. Existing deliveries remain available. Rotate or revoke the credential at the provider if access must end immediately.",
-                "停止接收并排队移除会话凭据，已有投递记录保留。如需立即终止访问，请在平台侧轮换或撤销凭据。",
+                "停止接收并排队移除会话凭据，已有投递记录保留。如需立即终止访问，请在供应商处轮换或撤销凭据。",
               )}
               trigger={copy("Delete connector", "删除连接器")}
               action={() =>
@@ -472,7 +460,7 @@ function ConnectorEditor({
           description={label}
           resourceKey={row?.id}
           status={
-            row && <Status state={row.enabled ? "enabled" : "disabled"} />
+            row && <StatePill state={row.enabled ? "enabled" : "disabled"} />
           }
         />
       }
@@ -929,10 +917,10 @@ function ConnectorEditor({
           <FormSection title={copy("Credentials", "凭据")}>
             <FormField
               data-field-layout="setting"
-              label={copy("Use for Project egress", "用于项目网络凭据")}
+              label={copy("Use for Project egress", "用于项目出网策略")}
               description={copy(
                 "Select one connector per platform. Unconfigured Threads use controlled public egress; explicit policies are preserved.",
-                "每个平台选择一个连接器。未配置的线程使用受控公共网络策略；已有策略保持不变。",
+                "每个消息平台可选一个连接器。尚未设置出网策略的线程将采用受控出网；已有策略保持不变。",
               )}
             >
               <Switch
@@ -944,6 +932,22 @@ function ConnectorEditor({
                 disabled={!allowed || !egressEnvironmentId}
               />
             </FormField>
+            {!egressEnvironmentId && allowed && (
+              <p className={styles.muted}>
+                {copy(
+                  "Bind an Environment to enable controlled egress.",
+                  "绑定环境后即可启用受控出网。",
+                )}{" "}
+                {
+                  <Link
+                    className={styles.link}
+                    to={clawTabPath(workspaceId!, claw.id, "settings")}
+                  >
+                    {copy("Open Claw settings", "打开 Claw 设置")}
+                  </Link>
+                }
+              </p>
+            )}
             {allowed && (
               <FormField
                 label={
@@ -967,7 +971,7 @@ function ConnectorEditor({
             <p>
               {copy(
                 "Main can use authorized platform CLIs to reply; Fresh Scheduled Threads report to Main.",
-                "Main 可使用已授权的平台 CLI 回复；新的计划线程向 Main 报告结果。",
+                "主线程可以使用已授权的 CLI 回复消息。计划触发的新线程会向主线程报告结果。",
               )}
             </p>
           </FormSection>
@@ -982,7 +986,7 @@ function ConnectorEditor({
                     "保存连接器设置",
                   )}
                   saveLabel={copy("Save connector", "保存连接器")}
-                  discardLabel={copy("Discard", "放弃更改")}
+                  discardLabel={copy("Discard", "放弃")}
                   pending={write.isPending}
                   disabled={
                     kind === "github" && githubMode === "external" && !account

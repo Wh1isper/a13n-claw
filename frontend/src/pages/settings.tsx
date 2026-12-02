@@ -1,3 +1,4 @@
+import { StatePill } from "../console-compat";
 import {
   Button,
   ChoiceField,
@@ -6,6 +7,11 @@ import {
   FormActions,
   FormField,
   FormSection,
+  ErrorPage,
+  Page,
+  useAccess,
+  useApp,
+  useNavigate,
   Input,
   ListRow,
   ListRows,
@@ -22,71 +28,73 @@ import {
 import styles from "../app.module.css";
 import { useCopy } from "../copy";
 import {
+  appPath,
   clawPath,
   useRead,
-  useSelection,
   useWrite,
   type Claw,
   type Overview,
 } from "../data";
-import { ClawScope, InputValue, ResourceLink, Status } from "../primitives";
+import { ClawLink, InputValue, ResourceLink } from "../primitives";
 import { Icon } from "../ui/icons";
 
 import { field, ResourcePicker } from "./form-common";
 
-export function ConfigurationPage() {
+export function CreateClawPage() {
   const { copy } = useCopy();
-  const { params, select } = useSelection();
-  const tab = params.get("section") === "project" ? "project" : "general";
-  const done = (claw: Claw) => select({ new: null, claw: claw.id });
-  if (params.has("new"))
-    return <ClawEditor done={done} cancel={() => select({ new: null })} />;
+  const { can } = useAccess();
+  const { workspaceId } = useApp();
+  const navigate = useNavigate();
+  const back = appPath(workspaceId!);
   return (
-    <ClawScope setup={<ClawEditor done={done} />}>
-      {(claw, picker) => (
-        <div key={claw.id} className={styles.settingsPage}>
-          <div className={styles.settingsBar}>
-            <div className={styles.actions}>
-              {picker}
-              <code className={styles.key}>{claw.id}</code>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => select({ new: "1" })}
-            >
-              {copy("New Claw", "新建 Claw")}
-            </Button>
-          </div>
-          <SegmentedControl
-            label={copy("Claw settings sections", "Claw 设置分区")}
-            value={tab}
-            onValueChange={(value) =>
-              select({ section: value === "project" ? "project" : null })
-            }
-            options={[
-              {
-                value: "general",
-                label: copy("General & Inbox", "常规与收件箱"),
-              },
-              {
-                value: "project",
-                label: copy("Project & Lifecycle", "项目与生命周期"),
-              },
-            ]}
-          />
-          <div hidden={tab !== "general"}>
-            <ClawEditor claw={claw} />
-          </div>
-          <div hidden={tab !== "project"}>
-            <ProjectResources
-              claw={claw}
-              archived={() => select({ claw: null })}
-            />
-          </div>
-        </div>
+    <Page title={copy("New Claw", "新建 Claw")} back={back} backLabel="Claw">
+      {can("admin") ? (
+        <ClawEditor
+          done={(claw) =>
+            navigate(appPath(workspaceId!, claw.id), { replace: true })
+          }
+          cancel={() => navigate(back)}
+        />
+      ) : (
+        <ErrorPage
+          error={
+            new Error(
+              copy(
+                "Only workspace administrators can create a Claw.",
+                "请联系工作区管理员创建 Claw。",
+              ),
+            )
+          }
+        />
       )}
-    </ClawScope>
+    </Page>
+  );
+}
+
+export function ClawSettings({ claw }: { claw: Claw }) {
+  const { copy } = useCopy();
+  const { workspaceId } = useApp();
+  const navigate = useNavigate();
+  return (
+    <div className={styles.tabBody}>
+      <ClawEditor key={claw.id} claw={claw} />
+      <Section
+        title={copy("Project egress", "项目出网策略")}
+        description={copy(
+          "Use a connector to authorize credentials for controlled public egress from the Project Environment.",
+          "授权连接器凭据后，项目环境可以通过受控出网访问公网目标。",
+        )}
+      >
+        <ClawLink id={claw.id} page="connectors">
+          {copy("Manage connector credentials", "管理连接器凭据")}
+        </ClawLink>
+      </Section>
+      <ProjectResources
+        key={`project:${claw.id}`}
+        claw={claw}
+        archived={() => navigate(appPath(workspaceId!), { replace: true })}
+      />
+    </div>
   );
 }
 
@@ -125,7 +133,7 @@ function ClawEditor({
   const sequence = React.useRef(Math.max(models.length, agents.length));
   const [dirty, setDirty] = React.useState(false);
   const form = React.useRef<HTMLFormElement>(null);
-  const discard = () => {
+  const resetDraft = () => {
     form.current?.reset();
     setModels(
       (claw?.worker_models ?? []).map((model, key) => ({ ...model, key })),
@@ -141,6 +149,30 @@ function ClawEditor({
         instruction: null,
       },
     );
+  };
+  // Background refreshes update a clean editor. An active draft keeps its values
+  // until save or discard; discard always restores the latest server snapshot.
+  const saved =
+    claw &&
+    JSON.stringify([
+      claw.name,
+      claw.heartbeat_seconds,
+      claw.unread_limit,
+      claw.read_limit,
+      claw.worker_models,
+      claw.worker_agents,
+      claw.shell_review,
+    ]);
+  const previous = React.useRef(saved);
+  React.useEffect(() => {
+    if (!dirty && previous.current !== saved) {
+      previous.current = saved;
+      resetDraft();
+    }
+  }, [dirty, saved]);
+  const discard = () => {
+    previous.current = saved;
+    resetDraft();
     setDirty(false);
     save.reset();
   };
@@ -224,7 +256,7 @@ function ClawEditor({
         {!claw && (
           <>
             <ResourcePicker
-              label={copy("Agent", "智能体")}
+              label={copy("Agent", "Agent")}
               kind="agent"
               value={agent}
               onChange={setAgent}
@@ -247,7 +279,7 @@ function ClawEditor({
           title={copy("Project resources", "项目资源")}
           description={copy(
             "Bind resources now or configure them later. Connector egress initializes unconfigured Threads as controlled public; explicit policies remain unchanged.",
-            "现在绑定资源，或在创建后配置。连接器网络凭据将未配置的线程初始化为受控公共策略；已有策略保持不变。",
+            "可以现在绑定资源，也可以在创建后配置。授权用于项目出网的连接器会为尚未设置出网策略的线程启用受控出网。",
           )}
         >
           <ChoiceField
@@ -295,14 +327,14 @@ function ClawEditor({
               },
               {
                 value: "browser_provider",
-                label: copy("Create from a provider", "使用提供方创建"),
+                label: copy("Create from a provider", "使用供应商创建"),
               },
             ]}
           />
           <ResourcePicker
             label={
               browserSource === "browser_provider"
-                ? copy("Browser provider (optional)", "浏览器提供方（可选）")
+                ? copy("Browser provider (optional)", "浏览器供应商（可选）")
                 : copy("Browser (optional)", "浏览器（可选）")
             }
             kind={
@@ -430,16 +462,16 @@ function ClawEditor({
         </Button>
       </FormSection>
       <FormSection
-        title={copy("Named Workers", "具名工作线程")}
+        title={copy("Named Workers", "命名工作线程")}
         description={copy(
           "Select Agents Main can delegate to by name.",
-          "选择主线程可按名称委派的智能体。",
+          "选择主线程可按名称委派的Agent。",
         )}
       >
         {agents.map((row) => (
           <div className={styles.stack} key={row.key}>
             <ResourcePicker
-              label={copy("Worker Agent", "工作线程智能体")}
+              label={copy("Worker Agent", "工作线程Agent")}
               kind="agent"
               value={row.agent_id}
               onChange={(value) => {
@@ -590,7 +622,7 @@ function ClawEditor({
           <SaveBar
             title={copy("Unsaved changes", "有未保存的更改")}
             saveLabel={copy("Save settings", "保存设置")}
-            discardLabel={copy("Discard", "放弃更改")}
+            discardLabel={copy("Discard", "放弃")}
             pending={save.isPending}
             disabled={
               models.some((m) => !m.model) ||
@@ -685,16 +717,16 @@ function ProjectResources({
         title={copy("Project resources", "项目资源")}
         description={copy(
           "Native resources remain owned by Service.",
-          "原生资源由 Service 管理。 ",
+          "原生资源由 Service 管理。",
         )}
       >
         <ListRows>
           <ListRow
             icon={<Icon name="claw" />}
-            name={copy("Agent revision", "智能体修订版")}
+            name={copy("Agent revision", "Agent 修订版本")}
             secondary={claw.agent_revision_id ?? "—"}
             control={
-              snapshot.agent_revision_outdated && <Status state="outdated" />
+              snapshot.agent_revision_outdated && <StatePill state="outdated" />
             }
             actions={
               <ResourceLink path={`agents/${claw.agent_id}`}>
@@ -734,7 +766,7 @@ function ProjectResources({
                 icon={<Icon name={env ? "terminal" : "browser"} />}
                 name={title}
                 secondary={secondary}
-                control={<Status state={state} />}
+                control={<StatePill state={state} />}
                 actions={
                   <div className={styles.actions}>
                     <ResourceLink
@@ -823,7 +855,7 @@ function ProjectResources({
                   },
                   {
                     value: "browser_provider",
-                    label: copy("Create from a provider", "使用提供方创建"),
+                    label: copy("Create from a provider", "使用供应商创建"),
                   },
                 ]}
               />
@@ -878,7 +910,7 @@ function ProjectResources({
           </div>
         )}
       </Section>
-      <Section title={copy("Agent revision", "智能体修订版")}>
+      <Section title={copy("Agent revision", "Agent 修订版本")}>
         <p>
           {snapshot.agent_revision_outdated
             ? copy(
@@ -894,7 +926,7 @@ function ProjectResources({
           <code>{claw.agent_revision_id}</code>
           {snapshot.agent_revision_outdated && (
             <Confirm
-              title={copy("Sync Agent revision?", "同步智能体修订版？")}
+              title={copy("Sync Agent revision?", "同步Agent 修订版本？")}
               subject={claw.name}
               description={copy(
                 "Future Claw admissions use the new revision. Existing Runs keep their captures.",
@@ -925,7 +957,7 @@ function ProjectResources({
             </span>
           )}
           {project.cli_update_state && (
-            <Status state={project.cli_update_state} />
+            <StatePill state={project.cli_update_state} />
           )}
           {claw.environment_id && project.cli_update_state !== "queued" && (
             <Confirm
@@ -954,7 +986,7 @@ function ProjectResources({
         title={copy("Archive Claw", "归档 Claw")}
         description={copy(
           "Stop new Claw work without deleting native resources or existing records.",
-          "停止新的 Claw 工作，不删除原生资源或已有记录。 ",
+          "停止新的 Claw 工作，不删除原生资源或已有记录。",
         )}
       >
         <Confirm
@@ -963,7 +995,7 @@ function ProjectResources({
           danger
           description={copy(
             "Intake and Claw automation stop. Native Threads, Runs, and Project resources remain in Console.",
-            "消息接收和 Claw 自动化将停止。原生线程、运行和项目资源仍保留在控制台。 ",
+            "消息接收和 Claw 自动化将停止。原生线程、运行和项目资源仍保留在控制台。",
           )}
           trigger={copy("Archive Claw", "归档 Claw")}
           action={() =>
