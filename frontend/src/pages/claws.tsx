@@ -6,10 +6,12 @@ import {
   Empty,
   ErrorNotice,
   ErrorPage,
+  IconTile,
   Link,
   Loading,
   Page,
   React,
+  ResourceIdentity,
   ResourceTable,
   Timestamp,
   Toolbar,
@@ -17,14 +19,10 @@ import {
   useApp,
   useNavigate,
   useParams,
+  useTabParam,
 } from "@a13n/console";
 import styles from "../app.module.css";
-import {
-  IconTile,
-  ResourceIdentity,
-  StatePill,
-  useTabParam,
-} from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import { useCopy } from "../copy";
 import {
   AppError,
@@ -170,9 +168,9 @@ function ClawDirectory() {
                 label: copy("Status", "状态"),
                 render: ({ summary }) => (
                   <div className={styles.directoryStatus}>
-                    <StatePill state={summary.main_thread_state} />
+                    <ClawStatePill state={summary.main_thread_state} />
                     {summary.attention_count > 0 && (
-                      <StatePill state="needs_attention" />
+                      <ClawStatePill state="needs_attention" />
                     )}
                   </div>
                 ),
@@ -220,15 +218,7 @@ function ClawDirectory() {
                     >
                       {copy("Open Main Thread", "打开主线程")}
                     </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      render={<Link to={appPath(workspaceId!, row.id)} />}
-                    >
-                      {copy("View Claw", "查看 Claw")}
-                    </Button>
-                  ),
+                  ) : null,
               },
             ]}
           />
@@ -327,7 +317,7 @@ function ClawDetail({
           name={claw.name}
           resourceKey={claw.id}
           description={description}
-          status={<StatePill state={state} />}
+          status={<ClawStatePill state={state} />}
           actions={
             claw.main_session_id &&
             claw.main_thread_id && (

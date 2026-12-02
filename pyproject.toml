@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 authors = [{name = "Wh1isper"}]
 requires-python = ">=3.13"
 dependencies = [
-  "a13n-service>=0.9.0,<0.10.0",
+  "a13n-service>=0.9.1,<0.10.0",
   "a13n-harness>=0.49.0,<1",
   "a13n-envd-client>=0.8.5,<0.9",
   "a13n-logging>=0.2,<0.3",

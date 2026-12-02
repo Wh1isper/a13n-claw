@@ -149,6 +149,7 @@ test("directory lists/searches Claws and the selected detail has addressable tab
   expect(await screen.findByRole("link", { name: /Alpha/ })).toBeTruthy();
   expect(screen.getByRole("link", { name: /Beta/ })).toBeTruthy();
   expect(screen.getAllByText("Fixture Agent · fixture-model")).toHaveLength(2);
+  expect(screen.queryByRole("link", { name: "View Claw" })).toBeNull();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search Claws" }), {
     target: { value: "beta" },
   });
@@ -163,6 +164,22 @@ test("directory lists/searches Claws and the selected detail has addressable tab
   );
   fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
   expect(screen.getByLabelText("Location").textContent).toBe(detail("beta"));
+});
+
+test("only Claws with a Main Thread offer the quick action", async () => {
+  await mount(root, () =>
+    response(
+      clawPage([
+        { ...claw, main_session_id: "ses", main_thread_id: "thr" },
+        other,
+      ]),
+    ),
+  );
+  const link = await screen.findByRole("link", { name: "Open Main Thread" });
+  expect(link.getAttribute("href")).toBe(
+    "/workspace/test/sessions/ses/threads/thr",
+  );
+  expect(screen.queryByRole("link", { name: "View Claw" })).toBeNull();
 });
 
 test.each([true, false])(
@@ -305,6 +322,12 @@ test.each([
   ],
   [
     "missing",
+    "Open Project settings",
+    detail("alpha", "settings"),
+    /Select a usable Environment/,
+  ],
+  [
+    "deleting",
     "Open Project settings",
     detail("alpha", "settings"),
     /Select a usable Environment/,

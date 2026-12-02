@@ -34,6 +34,7 @@ const labels: Record<string, string> = {
   conflict: "冲突",
   expired: "已过期",
   deleted: "已删除",
+  deleting: "删除中",
   duplicate: "重复",
   idle: "空闲",
   paused: "已暂停",

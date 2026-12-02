@@ -1,5 +1,6 @@
-import { StatePill } from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import {
+  CopyButton,
   Button,
   ChoiceField,
   CollectionFooter,
@@ -44,7 +45,6 @@ import {
 
 import styles from "../app.module.css";
 import { useCopy } from "../copy";
-import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
 function useSourceLabel() {
@@ -121,13 +121,13 @@ export function DeliveryTable({
         },
         {
           label: copy("Admission", "接收结果"),
-          render: (row) => <StatePill state={row.status} />,
+          render: (row) => <ClawStatePill state={row.status} />,
         },
         {
           label: copy("Inbox state", "收件箱状态"),
           render: (row) => {
             const state = inboxState(row);
-            return state ? <StatePill state={state} /> : "—";
+            return state ? <ClawStatePill state={state} /> : "—";
           },
         },
         {
@@ -412,7 +412,7 @@ export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
     <Rail>
       <RailSection title={copy("Delivery", "投递记录")}>
         <RailRow label={copy("Status", "状态")}>
-          <StatePill state={row.status} />
+          <ClawStatePill state={row.status} />
         </RailRow>
         <RailRow label={copy("Origin", "来源")}>
           {sourceLabel(row.origin)}
@@ -425,7 +425,7 @@ export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
           <DateTime value={row.read_at} />
         </RailRow>
         <RailRow label={copy("Inbox state", "收件箱状态")}>
-          {state ? <StatePill state={state} /> : "—"}
+          {state ? <ClawStatePill state={state} /> : "—"}
         </RailRow>
       </RailSection>
       <RailSection title={copy("Execution", "执行")}>
@@ -484,7 +484,7 @@ export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
           avatar={<Icon name="inbox" />}
           name={sourceLabel(row.origin)}
           resourceKey={row.id}
-          status={<StatePill state={row.status} />}
+          status={<ClawStatePill state={row.status} />}
         />
       }
     >
@@ -492,7 +492,15 @@ export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
         <div className={styles.detailSections}>
           <Section
             title={copy("Message", "消息")}
-            actions={row.content !== null && <CopyButton value={row.content} />}
+            actions={
+              row.content !== null && (
+                <CopyButton
+                  variant="ghost"
+                  iconOnly={false}
+                  value={row.content}
+                />
+              )
+            }
           >
             {row.content === null ? (
               <p className={styles.muted}>
@@ -507,7 +515,9 @@ export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
           {Object.keys(source).length > 0 && (
             <Section
               title={copy("Source payload", "来源数据")}
-              actions={<CopyButton value={payload} />}
+              actions={
+                <CopyButton variant="ghost" iconOnly={false} value={payload} />
+              }
             >
               <pre className={`${styles.payload} ${styles.jsonPayload}`}>
                 {payload}

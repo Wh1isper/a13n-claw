@@ -1,5 +1,6 @@
-import { StatePill } from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import {
+  CopyButton,
   Button,
   Checkbox,
   ChoiceField,
@@ -44,7 +45,6 @@ import {
   type Connector,
 } from "../data";
 import { ClawNotFound, ClawLink, DateTime, Pager } from "../primitives";
-import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
 import { field, items, list, ResourcePicker } from "./form-common";
@@ -76,7 +76,7 @@ function EndpointControl({
         readOnly
         value={value}
       />
-      <CopyButton value={value} />
+      <CopyButton variant="ghost" iconOnly={false} value={value} />
     </div>
   );
 }
@@ -157,18 +157,18 @@ export function ConnectorList({ claw }: { claw: Claw }) {
               {
                 label: copy("State", "状态"),
                 render: (row) => (
-                  <StatePill state={row.enabled ? "enabled" : "disabled"} />
+                  <ClawStatePill state={row.enabled ? "enabled" : "disabled"} />
                 ),
               },
               {
                 label: copy("Credential", "凭据"),
-                render: (row) => <StatePill state={credentialState(row)} />,
+                render: (row) => <ClawStatePill state={credentialState(row)} />,
               },
               {
                 label: copy("Listener", "监听状态"),
                 render: (row) =>
                   row.listener_status ? (
-                    <StatePill state={row.listener_status} />
+                    <ClawStatePill state={row.listener_status} />
                   ) : (
                     "—"
                   ),
@@ -332,23 +332,23 @@ function ConnectorEditor({
     <Rail>
       <RailSection title={copy("Connection status", "连接状态")}>
         <RailRow label={copy("Credential", "凭据")}>
-          <StatePill state={credentialState(row)} />
+          <ClawStatePill state={credentialState(row)} />
         </RailRow>
         {row.kind === "github" && row.config.mode === "webhook" && (
           <RailRow label={copy("Webhook secret", "Webhook 密钥")}>
-            <StatePill
+            <ClawStatePill
               state={row.webhook_secret_configured ? "saved" : "not configured"}
             />
           </RailRow>
         )}
         {row.listener_status && (
           <RailRow label={copy("Listener", "监听状态")}>
-            <StatePill state={row.listener_status} />
+            <ClawStatePill state={row.listener_status} />
           </RailRow>
         )}
         {row.egress_status && (
           <RailRow label={copy("Session credential", "会话凭据")}>
-            <StatePill state={row.egress_status} />
+            <ClawStatePill state={row.egress_status} />
           </RailRow>
         )}
         {row.egress_failure && (
@@ -377,7 +377,7 @@ function ConnectorEditor({
         )}
         {check.data && (
           <p role="status">
-            <StatePill state={check.data.state} />{" "}
+            <ClawStatePill state={check.data.state} />{" "}
             {check.data.reason
               ? (reason[check.data.reason] ??
                 copy(
@@ -460,7 +460,9 @@ function ConnectorEditor({
           description={label}
           resourceKey={row?.id}
           status={
-            row && <StatePill state={row.enabled ? "enabled" : "disabled"} />
+            row && (
+              <ClawStatePill state={row.enabled ? "enabled" : "disabled"} />
+            )
           }
         />
       }

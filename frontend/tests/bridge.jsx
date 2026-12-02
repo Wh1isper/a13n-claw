@@ -22,6 +22,44 @@ export const bridgeVersion = 1;
 
 const Container = ({ children }) => <div>{children}</div>;
 export const Sections = Container;
+export const IconTile = Container;
+export const CopyButton = () => <button type="button">Copy</button>;
+export const CopyableId = ({ value }) => <code>{value}</code>;
+export const NotFoundPage = ({ title, description, actions }) => (
+  <main>
+    <h1>{title}</h1>
+    <p>{description}</p>
+    {actions}
+  </main>
+);
+export const ResourceIdentity = ({ name, description, to }) => (
+  <Link to={to}>
+    <span>{name}</span> {description && <span>{description}</span>}
+  </Link>
+);
+export const StatusPill = ({ children, ...props }) => (
+  <span {...props}>{children}</span>
+);
+export const StatePill = ({ label, state }) => (
+  <span data-state={state}>{label}</span>
+);
+export function useTabParam(tabs) {
+  const [search, setSearch] = useSearchParams();
+  const requested = search.get("tab");
+  return [
+    tabs.includes(requested) ? requested : tabs[0],
+    (next) =>
+      setSearch(
+        (current) => {
+          const result = new URLSearchParams(current);
+          if (next === tabs[0]) result.delete("tab");
+          else result.set("tab", next);
+          return result;
+        },
+        { replace: true },
+      ),
+  ];
+}
 export const Toolbar = ({
   search,
   searchLabel,
@@ -50,6 +88,7 @@ export const FormSection = ({ title, description, children }) => (
   </section>
 );
 export const ListRows = Container;
+export const ListRowsEmpty = Container;
 export const ListRow = ({ name, secondary, control, actions }) => (
   <div>
     {name}

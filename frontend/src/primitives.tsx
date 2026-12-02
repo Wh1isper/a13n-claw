@@ -2,13 +2,13 @@ import {
   Button,
   Input,
   Link,
+  NotFoundPage,
   Pagination,
   React,
   Timestamp,
   useApp,
 } from "@a13n/console";
 import styles from "./app.module.css";
-import { NotFoundPage } from "./console-compat";
 import { useCopy } from "./copy";
 import { appPath, threadPath, url } from "./data";
 import { Icon } from "./ui/icons";
@@ -132,19 +132,17 @@ export function ClawNotFound() {
   const { workspaceId } = useApp();
   const { copy } = useCopy();
   return (
-    <div className={styles.notFoundFrame}>
-      <NotFoundPage
-        title={copy("Claw page not found", "找不到 Claw 页面")}
-        description={copy(
-          "The Claw or page may have been removed.",
-          "这个 Claw 或页面可能已被移除。",
-        )}
-        actions={
-          <Button render={<Link to={appPath(workspaceId!)} />}>
-            {copy("Back to Claw", "返回 Claw")}
-          </Button>
-        }
-      />
-    </div>
+    <NotFoundPage
+      title={copy("Claw page not found", "找不到 Claw 页面")}
+      description={copy(
+        "The Claw or page may have been removed.",
+        "这个 Claw 或页面可能已被移除。",
+      )}
+      actions={
+        <Button render={<Link to={appPath(workspaceId!)} />}>
+          {copy("Back to Claw", "返回 Claw")}
+        </Button>
+      }
+    />
   );
 }

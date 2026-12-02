@@ -1,15 +1,16 @@
-import { StatePill } from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import {
   Button,
+  CopyableId,
   ErrorPage,
   Link,
   ListRow,
   ListRows,
+  ListRowsEmpty,
   Loading,
   React,
   ResourceTable,
   Section,
-  Sections,
   SegmentedControl,
   useAccess,
   useApp,
@@ -102,9 +103,9 @@ function ClawUsage({ claw }: { claw: string }) {
             value={days}
             onValueChange={setDays}
             options={[
-              { value: "7", label: copy("7d", "7天") },
-              { value: "30", label: copy("30d", "30天") },
-              { value: "90", label: copy("90d", "90天") },
+              { value: "7", label: copy("7d", "7 天") },
+              { value: "30", label: copy("30d", "30 天") },
+              { value: "90", label: copy("90d", "90 天") },
             ]}
           />
           <ResourceLink path="usage">
@@ -291,7 +292,7 @@ export function Dashboard({
     ) === "replace";
   const missingBrowser = projectResourceState(project.browser) === "replace";
   return (
-    <Sections>
+    <div className={styles.detailSections}>
       <div className={styles.attentionList}>
         {main?.last_status === "failed" && (
           <Attention
@@ -419,7 +420,7 @@ export function Dashboard({
         <section>
           <span className={styles.meta}>{copy("Main", "主线程")}</span>
           <div className={styles.mainStatus}>
-            <StatePill state={mainState} />
+            <ClawStatePill state={mainState} />
           </div>
           <ThreadLink
             thread={saved.main_thread_id}
@@ -500,7 +501,7 @@ export function Dashboard({
                 {
                   label: copy("Activity", "活动"),
                   render: (row) => (
-                    <StatePill
+                    <ClawStatePill
                       state={
                         row.activity?.current_run_id
                           ? "running"
@@ -515,7 +516,7 @@ export function Dashboard({
                   label: copy("Last status", "最近状态"),
                   render: (row) =>
                     row.activity?.last_status ? (
-                      <StatePill state={row.activity.last_status} />
+                      <ClawStatePill state={row.activity.last_status} />
                     ) : (
                       "—"
                     ),
@@ -553,9 +554,9 @@ export function Dashboard({
         )}
         actions={settings(copy("Manage in settings", "在设置中管理"))}
       >
-        {claw.worker_agents?.length ? (
-          <ListRows>
-            {claw.worker_agents.map((worker) => (
+        <ListRows>
+          {claw.worker_agents?.length ? (
+            claw.worker_agents.map((worker) => (
               <ListRow
                 key={worker.alias}
                 name={worker.alias}
@@ -566,13 +567,13 @@ export function Dashboard({
                   </ResourceLink>
                 }
               />
-            ))}
-          </ListRows>
-        ) : (
-          <p className={styles.muted}>
-            {copy("No named workers configured.", "尚未配置命名工作线程。")}
-          </p>
-        )}
+            ))
+          ) : (
+            <ListRowsEmpty>
+              {copy("No named workers configured.", "尚未配置命名工作线程。")}
+            </ListRowsEmpty>
+          )}
+        </ListRows>
       </Section>
       <Section
         title={copy("Project resources", "项目资源")}
@@ -582,8 +583,16 @@ export function Dashboard({
           <ListRow
             icon={<Icon name="claw" />}
             name={copy("Agent", "Agent")}
-            secondary={saved.agent_revision_id ?? "—"}
-            control={agent_revision_outdated && <StatePill state="outdated" />}
+            secondary={
+              saved.agent_revision_id ? (
+                <CopyableId value={saved.agent_revision_id} />
+              ) : (
+                "—"
+              )
+            }
+            control={
+              agent_revision_outdated && <ClawStatePill state="outdated" />
+            }
             actions={
               <ResourceLink path={`agents/${saved.agent_id}`}>
                 {copy("Open", "打开")}
@@ -596,7 +605,7 @@ export function Dashboard({
             secondary={
               project.environment_name ?? copy("Not configured", "未配置")
             }
-            control={<StatePill state={project.environment} />}
+            control={<ClawStatePill state={project.environment} />}
             actions={
               saved.environment_id ? (
                 <ResourceLink path="environments/instances">
@@ -611,7 +620,9 @@ export function Dashboard({
             icon={<Icon name="browser" />}
             name={copy("Browser", "浏览器")}
             secondary={project.browser_name ?? copy("Not configured", "未配置")}
-            control={<StatePill state={project.browser ?? "not configured"} />}
+            control={
+              <ClawStatePill state={project.browser ?? "not configured"} />
+            }
             actions={
               saved.browser_id ? (
                 <ResourceLink path="browsers">
@@ -638,7 +649,7 @@ export function Dashboard({
             secondary={saved.service_account_id}
             control={
               project.automation_account && (
-                <StatePill state={project.automation_account} />
+                <ClawStatePill state={project.automation_account} />
               )
             }
             actions={
@@ -657,14 +668,14 @@ export function Dashboard({
             }
             control={
               project.cli_update_state && (
-                <StatePill state={project.cli_update_state} />
+                <ClawStatePill state={project.cli_update_state} />
               )
             }
             actions={settings(copy("Configure", "配置"))}
           />
         </ListRows>
       </Section>
-    </Sections>
+    </div>
   );
 }
 

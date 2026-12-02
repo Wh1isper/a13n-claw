@@ -49,6 +49,8 @@ from .common import Name, PageSize, ResourceId, get_claw, lock_active_claw, prep
 
 router = app_router(APP_ID)
 
+_UNAVAILABLE_PROJECT_STATES = ("missing", "lost", "failed", "deleting", "deleted", "unavailable")
+
 
 class WorkerModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -259,6 +261,10 @@ async def list_claws(
                         AgentRow.name.label("agent_name"),
                         AgentRevisionRow.config["model"].astext.label("model"),
                         EnvironmentRow.status.label("environment_state"),
+                        EnvironmentRow.failure["permanent"]
+                        .as_boolean()
+                        .label("environment_failed"),
+                        BrowserRow.status.label("browser_state"),
                         ThreadRow.id.label("thread_id"),
                         ThreadRow.current_run_id,
                         ThreadRow.updated_at.label("last_activity_at"),
@@ -286,6 +292,13 @@ async def list_claws(
                         and_(
                             EnvironmentRow.id == Claw.environment_id,
                             EnvironmentRow.workspace_id == workspace_id,
+                        ),
+                    )
+                    .outerjoin(
+                        BrowserRow,
+                        and_(
+                            BrowserRow.id == Claw.browser_id,
+                            BrowserRow.workspace_id == workspace_id,
                         ),
                     )
                     .outerjoin(
@@ -317,8 +330,11 @@ async def list_claws(
             attention = sum(
                 (
                     info.agent_name is None,
-                    info.environment_state in (None, "failed", "error", "lost", "deleted"),
-                    state in ("failed", "cancelled", "missing"),
+                    info.environment_failed is True
+                    or info.environment_state in (None, "stopped", *_UNAVAILABLE_PROJECT_STATES),
+                    row.browser_id is not None
+                    and info.browser_state in (None, *_UNAVAILABLE_PROJECT_STATES),
+                    state in ("waiting", "failed", "cancelled", "missing"),
                 )
             )
             count, enabled = schedule_counts.get(row.id, (0, 0))

@@ -1,5 +1,6 @@
-import { StatePill } from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import {
+  CopyButton,
   Button,
   ChoiceField,
   Confirm,
@@ -54,7 +55,6 @@ import {
   Pager,
   ThreadLink,
 } from "../primitives";
-import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
 import { field } from "./form-common";
@@ -210,7 +210,7 @@ export function ScheduleList({ claw }: { claw: Claw }) {
               {
                 label: copy("State", "状态"),
                 render: (row) => (
-                  <StatePill state={row.enabled ? "enabled" : "paused"} />
+                  <ClawStatePill state={row.enabled ? "enabled" : "paused"} />
                 ),
               },
               {
@@ -530,7 +530,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
           name={row.name}
           resourceKey={row.id}
           status={
-            <StatePill
+            <ClawStatePill
               state={
                 row.deleted_at ? "deleted" : row.enabled ? "enabled" : "paused"
               }
@@ -631,7 +631,9 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
         <div className={styles.detailSections}>
           <Section
             title={copy("Prompt", "提示词")}
-            actions={<CopyButton value={row.prompt} />}
+            actions={
+              <CopyButton variant="ghost" iconOnly={false} value={row.prompt} />
+            }
           >
             <pre className={styles.payload}>{row.prompt}</pre>
           </Section>
@@ -660,7 +662,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
                     },
                     {
                       label: copy("Outcome", "结果"),
-                      render: (item) => <StatePill state={item.status} />,
+                      render: (item) => <ClawStatePill state={item.status} />,
                     },
                     {
                       label: copy("Delivery", "投递"),

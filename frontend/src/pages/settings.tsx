@@ -1,4 +1,4 @@
-import { StatePill } from "../console-compat";
+import { ClawStatePill } from "../claw-state-pill";
 import {
   Button,
   ChoiceField,
@@ -654,7 +654,14 @@ export function projectResourceState(state: string | null, permanent = false) {
   if (
     permanent ||
     (state &&
-      ["missing", "lost", "failed", "deleted", "unavailable"].includes(state))
+      [
+        "missing",
+        "lost",
+        "failed",
+        "deleting",
+        "deleted",
+        "unavailable",
+      ].includes(state))
   )
     return "replace";
   return !state || state === "not configured"
@@ -726,7 +733,9 @@ function ProjectResources({
             name={copy("Agent revision", "Agent 修订版本")}
             secondary={claw.agent_revision_id ?? "—"}
             control={
-              snapshot.agent_revision_outdated && <StatePill state="outdated" />
+              snapshot.agent_revision_outdated && (
+                <ClawStatePill state="outdated" />
+              )
             }
             actions={
               <ResourceLink path={`agents/${claw.agent_id}`}>
@@ -766,7 +775,7 @@ function ProjectResources({
                 icon={<Icon name={env ? "terminal" : "browser"} />}
                 name={title}
                 secondary={secondary}
-                control={<StatePill state={state} />}
+                control={<ClawStatePill state={state} />}
                 actions={
                   <div className={styles.actions}>
                     <ResourceLink
@@ -957,7 +966,7 @@ function ProjectResources({
             </span>
           )}
           {project.cli_update_state && (
-            <StatePill state={project.cli_update_state} />
+            <ClawStatePill state={project.cli_update_state} />
           )}
           {claw.environment_id && project.cli_update_state !== "queued" && (
             <Confirm

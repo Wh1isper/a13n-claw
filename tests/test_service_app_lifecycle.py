@@ -347,7 +347,18 @@ def exercise_lifecycle(
         "a13n.claw",
         {"claw_id": created_with_browser["id"]},
     )
-    archived_created = client.delete(f"/api/v1{base}/claws/{created_with_browser['id']}")
+    browser_path = f"{base}/claws/{created_with_browser['id']}"
+    browser_list = f"{base}/claws?q={created_with_browser['id']}"
+    assert read(browser_list)["items"][0]["summary"]["attention_count"] == 1
+
+    async def mark_browser_lost():
+        async with transaction(runtime.storage) as session:
+            (await session.get_one(BrowserRow, created_with_browser["browser_id"])).status = "lost"
+
+    client.portal.call(mark_browser_lost)
+    assert read(browser_path)["project"]["browser"] == "lost"
+    assert read(browser_list)["items"][0]["summary"]["attention_count"] == 2
+    archived_created = client.delete(f"/api/v1{browser_path}")
     assert archived_created.status_code == 204, archived_created.text
     claw = post(f"{base}/claws", config)
     assert claw["environment_id"] is None
