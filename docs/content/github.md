@@ -5,13 +5,13 @@ description: Route GitHub webhooks, notifications, or external events to Claw.
 
 ## Receive GitHub webhooks
 
-In **Claw → Connectors**, choose GitHub and **GitHub webhook**. Enter the bot login, allowed sender logins, and a webhook secret. Use `*` to allow any sender except the bot. Leave repositories empty to allow all repositories, or list `owner/repository` names. Save the connector and copy its webhook URL.
+Open a Claw and, in its **Connectors** tab, choose GitHub and **GitHub webhook**. Enter the bot login, allowed sender logins, and a webhook secret. Use `*` to allow any sender except the bot. Leave repositories empty to allow all repositories, or list `owner/repository` names. Save the connector and copy its webhook URL.
 
 In GitHub, configure a webhook with this URL, JSON content type, and the same secret. Subscribe to issue comments, pull request review comments, issues, pull requests, and pull request reviews. Claw accepts supported events that explicitly mention the bot; repository and sender names match case-insensitively. GitHub redeliveries deduplicate by source event. A configured GitHub token enables best-effort eyes reactions on supported targets.
 
 ## Poll GitHub Notifications
 
-In **Claw → Connectors**, choose GitHub and **Notifications polling**. Save a classic GitHub token with `notifications` and `repo` access. Set the allowed sender logins; `*` permits any sender except the authenticated bot account. Logins and repository names are matched case-insensitively. Leave the repository list empty to include every repository visible to the token, or enter specific `owner/repository` names.
+Open a Claw and, in its **Connectors** tab, choose GitHub and **Notifications polling**. Save a classic GitHub token with `notifications` and `repo` access. Set the allowed sender logins; `*` permits any sender except the authenticated bot account. Logins and repository names are matched case-insensitively. Leave the repository list empty to include every repository visible to the token, or enter specific `owner/repository` names.
 
 Claw reads issue and pull request notifications and admits comments that explicitly mention the authenticated bot login. It also admits a newly created, attributable issue or pull request when its notification reason is a mention and the configured maximum source delay has not elapsed. Configure the initial lookback and poll interval in seconds. The GitHub `X-Poll-Interval` header can lengthen the interval. The API URL must use HTTPS; pagination and subject links must remain on the same origin, and redirects are not followed.
 

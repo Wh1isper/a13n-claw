@@ -1,4 +1,6 @@
+import { ClawStatePill } from "../claw-state-pill";
 import {
+  CopyButton,
   Button,
   ChoiceField,
   Confirm,
@@ -25,12 +27,15 @@ import {
   Textarea,
   useAccess,
   useApp,
+  useNavigate,
   useQuery,
 } from "@a13n/console";
 import styles from "../app.module.css";
 import { useCopy } from "../copy";
 import {
+  AppError,
   appPath,
+  clawTabPath,
   clawPath,
   json,
   url,
@@ -43,45 +48,23 @@ import {
   type Schedule,
 } from "../data";
 import {
+  ClawNotFound,
   ClawLink,
-  ClawScope,
   DateTime,
   InputValue,
   Pager,
-  Status,
   ThreadLink,
 } from "../primitives";
-import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
 import { field } from "./form-common";
 
-export function SchedulesPage() {
-  const { params } = useSelection();
-  const id = params.get("schedule");
-  return (
-    <ClawScope>
-      {(claw, picker) =>
-        id ? (
-          <ScheduleRoute key={id} claw={claw} id={id} />
-        ) : (
-          <ScheduleList key={claw.id} claw={claw} picker={picker} />
-        )
-      }
-    </ClawScope>
-  );
-}
-function ScheduleList({
-  claw,
-  picker,
-}: {
-  claw: Claw;
-  picker: React.ReactNode;
-}) {
+export function ScheduleList({ claw }: { claw: Claw }) {
   const { copy } = useCopy();
   const { can } = useAccess();
   const { params, select } = useSelection();
   const app = useApp();
+  const navigate = useNavigate();
   const [stateFilter, setStateFilter] = React.useState("all");
   const [localPage, setLocalPage] = React.useState(0);
   const modeFilter = params.get("mode") ?? "all";
@@ -128,86 +111,87 @@ function ScheduleList({
       ? query.data?.items
       : filtered.data?.slice(localPage * 30, (localPage + 1) * 30);
   const add = can("write") && (
-    <Button onClick={() => select({ schedule: "new" })}>
-      {copy("New schedule", "新建排程")}
+    <Button
+      onClick={() =>
+        navigate(
+          url(appPath(app.workspaceId!, claw.id, "schedules", "new"), {
+            mode: modeFilter === "all" ? null : modeFilter,
+          }),
+        )
+      }
+    >
+      {copy("New schedule", "新建计划")}
     </Button>
   );
   return (
-    <Page
-      title={copy("Schedules", "排程")}
-      actions={
-        <div className={`${styles.actions} ${styles.headerActions}`}>
-          {picker}
-          {!!rows?.length && add}
-        </div>
-      }
-      description={copy(
-        "Schedule work for Main or start a new native Thread on each occurrence.",
-        "将工作安排给主线程，或在每次触发时启动一个新的原生线程。",
-      )}
-      toolbar={
-        <div className={styles.actions}>
-          <SegmentedControl
-            label={copy("Schedule mode", "排程模式")}
-            value={modeFilter}
-            onValueChange={(value) => {
-              setPages([]);
-              setLocalPage(0);
-              select({ mode: value === "all" ? null : value });
-            }}
-            options={[
-              { value: "all", label: copy("All", "全部") },
-              { value: "main", label: copy("Main", "主线程") },
-              { value: "fresh", label: copy("Fresh Threads", "新线程") },
-            ]}
-          />
-          <SegmentedControl
-            label={copy("Schedule status", "排程状态")}
-            size="sm"
-            value={stateFilter}
-            onValueChange={(value) => {
-              setStateFilter(value);
-              setLocalPage(0);
-            }}
-            options={[
-              { value: "all", label: copy("All", "全部") },
-              { value: "active", label: copy("Active", "启用") },
-              { value: "paused", label: copy("Paused", "已暂停") },
-            ]}
-          />
-        </div>
-      }
-    >
+    <div className={styles.tabBody}>
+      <div className={styles.tabHeading}>
+        <p className={styles.muted}>
+          {copy(
+            "Schedule work for Main or start a new native Thread on each occurrence.",
+            "按计划为主线程分派工作，或在每次触发时启动新线程。",
+          )}
+        </p>
+        {!!rows?.length && add}
+      </div>
+      <div className={styles.actions}>
+        <SegmentedControl
+          label={copy("Schedule mode", "计划模式")}
+          value={modeFilter}
+          onValueChange={(value) => {
+            setPages([]);
+            setLocalPage(0);
+            select({ mode: value === "all" ? null : value });
+          }}
+          options={[
+            { value: "all", label: copy("All", "全部") },
+            { value: "main", label: copy("Main", "主线程") },
+            { value: "fresh", label: copy("Fresh Threads", "新线程") },
+          ]}
+        />
+        <SegmentedControl
+          label={copy("Schedule status", "计划状态")}
+          size="sm"
+          value={stateFilter}
+          onValueChange={(value) => {
+            setStateFilter(value);
+            setLocalPage(0);
+          }}
+          options={[
+            { value: "all", label: copy("All", "全部") },
+            { value: "active", label: copy("Active", "已启用") },
+            { value: "paused", label: copy("Paused", "已暂停") },
+          ]}
+        />
+      </div>
       {listQuery.isPending ? (
         <Loading />
       ) : listQuery.isError ? (
         <ErrorPage error={listQuery.error} />
       ) : !rows?.length ? (
         <Empty
-          title={copy("No schedules in this mode", "此模式下没有排程")}
+          title={copy("No schedules in this mode", "此模式下没有计划")}
           description={copy(
             "Schedules appear here after creation.",
-            "创建排程后将在这里显示。 ",
+            "创建计划后将在这里显示。",
           )}
           action={add}
         />
       ) : (
         <>
           <ResourceTable
-            caption={copy("Schedules", "排程")}
+            caption={copy("Schedules", "计划")}
             items={rows}
-            onRowActivate={(row) => select({ schedule: row.id })}
+            onRowActivate={(row) =>
+              navigate(appPath(app.workspaceId!, claw.id, "schedules", row.id))
+            }
             columns={[
               {
                 label: copy("Name", "名称"),
                 tone: "primary",
                 render: (row) => (
                   <span>
-                    <ClawLink
-                      id={claw.id}
-                      page="schedules"
-                      query={{ schedule: row.id }}
-                    >
+                    <ClawLink id={claw.id} page="schedules" resource={row.id}>
                       {row.name}
                     </ClawLink>
                     <span className={styles.subtitle}>
@@ -226,7 +210,7 @@ function ScheduleList({
               {
                 label: copy("State", "状态"),
                 render: (row) => (
-                  <Status state={row.enabled ? "enabled" : "paused"} />
+                  <ClawStatePill state={row.enabled ? "enabled" : "paused"} />
                 ),
               },
               {
@@ -261,11 +245,11 @@ function ScheduleList({
           )}
         </>
       )}
-    </Page>
+    </div>
   );
 }
 
-function ScheduleRoute({ claw, id }: { claw: Claw; id: string }) {
+export function ScheduleRoute({ claw, id }: { claw: Claw; id: string }) {
   const { params, select } = useSelection();
   const { can } = useAccess();
   const { copy } = useCopy();
@@ -277,8 +261,12 @@ function ScheduleRoute({ claw, id }: { claw: Claw; id: string }) {
       : `${clawPath(claw.id)}/schedules/${encodeURIComponent(id)}`,
     edit ? undefined : 10000,
   );
+  const { workspaceId } = useApp();
+  const navigate = useNavigate();
   const close = () =>
-    select(id === "new" ? { schedule: null, edit: null } : { edit: null });
+    id === "new"
+      ? navigate(clawTabPath(workspaceId!, claw.id, "schedules"))
+      : select({ edit: null });
   if (id === "new")
     return can("write") ? (
       <ScheduleEditor claw={claw} fresh={fresh} close={close} />
@@ -286,13 +274,21 @@ function ScheduleRoute({ claw, id }: { claw: Claw; id: string }) {
       <ErrorPage
         error={
           new Error(
-            copy("Schedule writing is not permitted.", "没有写入排程的权限。"),
+            copy(
+              "Schedule writing is not permitted.",
+              "你没有创建计划的权限。",
+            ),
           )
         }
       />
     );
   if (query.isPending) return <Loading page />;
-  if (query.isError) return <ErrorPage error={query.error} />;
+  if (query.isError)
+    return query.error instanceof AppError && query.error.status === 404 ? (
+      <ClawNotFound />
+    ) : (
+      <ErrorPage error={query.error} />
+    );
   if (edit && can("write") && !query.data.deleted_at)
     return (
       <ScheduleEditor
@@ -342,20 +338,16 @@ function ScheduleEditor({
   const [changeRule, setChangeRule] = React.useState(!row);
   const write = useWrite<Schedule>();
   const request = React.useRef<{ payload: string; key: string } | null>(null);
-  const back = url(appPath(workspaceId!, "schedules"), {
-    claw: claw.id,
-    mode: fresh ? "fresh" : null,
-    schedule: row?.id,
-  });
+  const back = clawTabPath(workspaceId!, claw.id, "schedules");
   return (
     <Page
       title={
         row
-          ? copy("Edit schedule", "编辑排程")
-          : copy("New schedule", "新建排程")
+          ? copy("Edit schedule", "编辑计划")
+          : copy("New schedule", "新建计划")
       }
       back={back}
-      backLabel={copy("Schedules", "排程")}
+      backLabel={copy("Schedules", "计划")}
     >
       <form
         className={styles.form}
@@ -437,11 +429,11 @@ function ScheduleEditor({
             />
           </FormField>
         </FormSection>
-        <FormSection title={copy("Timing", "时间设置")}>
+        <FormSection title={copy("Timing", "时间规则")}>
           {row && (
             <FormField
               data-field-layout="setting"
-              label={copy("Change the schedule rule", "更改排程规则")}
+              label={copy("Change the schedule rule", "更改计划规则")}
             >
               <Switch checked={changeRule} onCheckedChange={setChangeRule} />
             </FormField>
@@ -487,7 +479,7 @@ function ScheduleEditor({
           )}
           <FormField
             data-field-layout="setting"
-            label={copy("Lateness allowance (seconds)", "允许迟到时间（秒）")}
+            label={copy("Lateness allowance (seconds)", "延迟容忍时间（秒）")}
             description={copy(
               "Occurrences later than this are skipped.",
               "超过此时间的触发会被跳过。",
@@ -506,7 +498,7 @@ function ScheduleEditor({
         {write.isError && <ErrorNotice error={write.error} />}
         <FormActions
           onCancel={close}
-          label={copy("Save schedule", "保存排程")}
+          label={copy("Save schedule", "保存计划")}
           pending={write.isPending}
         />
       </form>
@@ -527,18 +519,18 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
     url(`${path}/occurrences`, { cursor: pages.at(-1) }),
     10000,
   );
-  const back = url(appPath(workspaceId!, "schedules"), { claw: claw.id });
+  const back = clawTabPath(workspaceId!, claw.id, "schedules");
   return (
     <DetailPage
       back={back}
-      backLabel={copy("Schedules", "排程")}
+      backLabel={copy("Schedules", "计划")}
       header={
         <DetailHeader
           avatar={<Icon name="clock" />}
           name={row.name}
           resourceKey={row.id}
           status={
-            <Status
+            <ClawStatePill
               state={
                 row.deleted_at ? "deleted" : row.enabled ? "enabled" : "paused"
               }
@@ -590,7 +582,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
                   {row.enabled ? copy("Pause", "暂停") : copy("Resume", "恢复")}
                 </Button>
                 <Confirm
-                  title={copy("Delete schedule?", "删除排程？")}
+                  title={copy("Delete schedule?", "删除计划？")}
                   subject={row.name}
                   danger
                   trigger={copy("Delete", "删除")}
@@ -611,7 +603,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
       <DetailLayout
         rail={
           <Rail>
-            <RailSection title={copy("Timing", "时间设置")}>
+            <RailSection title={copy("Timing", "时间规则")}>
               <RailRow label={copy("Target", "目标")}>
                 {row.target === "fresh"
                   ? copy("Fresh Thread", "新线程")
@@ -628,7 +620,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
               <RailRow label={copy("Time zone", "时区")}>
                 {row.timezone}
               </RailRow>
-              <RailRow label={copy("Lateness (seconds)", "允许迟到（秒）")}>
+              <RailRow label={copy("Lateness (seconds)", "延迟容忍时间（秒）")}>
                 {row.lateness_seconds}
               </RailRow>
             </RailSection>
@@ -639,7 +631,9 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
         <div className={styles.detailSections}>
           <Section
             title={copy("Prompt", "提示词")}
-            actions={<CopyButton value={row.prompt} />}
+            actions={
+              <CopyButton variant="ghost" iconOnly={false} value={row.prompt} />
+            }
           >
             <pre className={styles.payload}>{row.prompt}</pre>
           </Section>
@@ -653,7 +647,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
                 title={copy("No occurrences yet", "暂时没有触发记录")}
                 description={copy(
                   "The next due occurrence will appear here.",
-                  "下一次到期触发后将在这里显示。 ",
+                  "下一次到期触发后将在这里显示。",
                 )}
               />
             ) : (
@@ -668,7 +662,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
                     },
                     {
                       label: copy("Outcome", "结果"),
-                      render: (item) => <Status state={item.status} />,
+                      render: (item) => <ClawStatePill state={item.status} />,
                     },
                     {
                       label: copy("Delivery", "投递"),
@@ -677,7 +671,7 @@ function ScheduleDetails({ claw, row }: { claw: Claw; row: Schedule }) {
                           <ClawLink
                             id={claw.id}
                             page="deliveries"
-                            query={{ delivery: item.delivery_id }}
+                            resource={item.delivery_id}
                           >
                             {copy("Open delivery", "打开投递")}
                           </ClawLink>

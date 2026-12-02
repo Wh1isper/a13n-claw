@@ -1,4 +1,6 @@
+import { ClawStatePill } from "../claw-state-pill";
 import {
+  CopyButton,
   Button,
   ChoiceField,
   CollectionFooter,
@@ -8,7 +10,6 @@ import {
   Empty,
   ErrorPage,
   Loading,
-  Page,
   Rail,
   RailRow,
   RailSection,
@@ -22,6 +23,7 @@ import {
   useQuery,
 } from "@a13n/console";
 import {
+  AppError,
   appPath,
   clawPath,
   json,
@@ -34,17 +36,15 @@ import {
   type DeliveryDetail,
 } from "../data";
 import {
+  ClawNotFound,
   ClawLink,
-  ClawScope,
   DateTime,
   Pager,
-  Status,
   ThreadLink,
 } from "../primitives";
 
 import styles from "../app.module.css";
 import { useCopy } from "../copy";
-import { CopyButton } from "../ui/copy-button";
 import { Icon } from "../ui/icons";
 
 function useSourceLabel() {
@@ -54,8 +54,8 @@ function useSourceLabel() {
       lark: copy("Lark / Feishu", "飞书 / Lark"),
       github: "GitHub",
       worker: copy("Worker", "工作线程"),
-      schedule: copy("Schedule", "排程"),
-      input: copy("Headless input", "无界面输入"),
+      schedule: copy("Schedule", "计划"),
+      input: copy("Headless input", "API 输入"),
     })[source] ?? source;
 }
 
@@ -85,6 +85,7 @@ export function DeliveryTable({
     inbox: params.get("inbox"),
     admission: params.get("admission"),
     origin: params.get("origin"),
+    q: params.get("q"),
   };
   return rows.length ? (
     <ResourceTable
@@ -92,11 +93,7 @@ export function DeliveryTable({
       items={rows}
       onRowActivate={(row) =>
         navigate(
-          url(appPath(workspaceId!, "deliveries"), {
-            claw,
-            ...selection,
-            delivery: row.id,
-          }),
+          url(appPath(workspaceId!, claw, "deliveries", row.id), selection),
         )
       }
       columns={[
@@ -107,7 +104,8 @@ export function DeliveryTable({
             <ClawLink
               id={claw}
               page="deliveries"
-              query={{ ...selection, delivery: row.id }}
+              resource={row.id}
+              query={selection}
             >
               {source(row.origin)}
             </ClawLink>
@@ -123,13 +121,13 @@ export function DeliveryTable({
         },
         {
           label: copy("Admission", "接收结果"),
-          render: (row) => <Status state={row.status} />,
+          render: (row) => <ClawStatePill state={row.status} />,
         },
         {
-          label: copy("Inbox state", "收件状态"),
+          label: copy("Inbox state", "收件箱状态"),
           render: (row) => {
             const state = inboxState(row);
-            return state ? <Status state={state} /> : "—";
+            return state ? <ClawStatePill state={state} /> : "—";
           },
         },
         {
@@ -160,39 +158,20 @@ export function DeliveryTable({
       title={copy("No matching deliveries", "没有匹配的投递")}
       description={copy(
         "Try another filter or check back after new work arrives.",
-        "请更换筛选条件，或等待新投递到达。 ",
+        "请更换筛选条件，或等待新投递到达。",
       )}
     />
   );
 }
 
-export function Deliveries() {
-  const { params } = useSelection();
-  const id = params.get("delivery");
-  return (
-    <ClawScope>
-      {(claw, picker) =>
-        id ? (
-          <DeliveryRecord key={id} claw={claw} id={id} />
-        ) : (
-          <DeliveriesBody key={claw.id} claw={claw} picker={picker} />
-        )
-      }
-    </ClawScope>
-  );
-}
-
-function DeliveriesBody({
-  claw,
-  picker,
-}: {
-  claw: Claw;
-  picker: React.ReactNode;
-}) {
+export function Deliveries({ claw }: { claw: Claw }) {
   const { copy } = useCopy();
   const { params, select } = useSelection();
   const status = params.get("admission") ?? "";
   const origin = params.get("origin") ?? "";
+  const search = params.get("q") ?? "";
+  const term = search.trim().toLocaleLowerCase();
+  const filtered = !!(origin || term);
   const app = useApp();
   const [localPage, setLocalPage] = React.useState(0);
   const inbox = params.get("inbox") ?? "";
@@ -203,18 +182,25 @@ function DeliveriesBody({
   const filter = `${status}:${inbox}:${origin}`;
   const pages = paging.filter === filter ? paging.pages : [];
   const query = useRead<Collection<Delivery>>(
-    origin
+    filtered
       ? null
       : url(`${clawPath(claw.id)}/deliveries`, {
           cursor: pages.at(-1),
           status,
           inbox_state: inbox,
         }),
-    origin ? undefined : 10000,
+    filtered ? undefined : 10000,
   );
   const originQuery = useQuery({
-    queryKey: app.queryKey("delivery-origin", claw.id, status, inbox, origin),
-    enabled: !!origin,
+    queryKey: app.queryKey(
+      "delivery-origin",
+      claw.id,
+      status,
+      inbox,
+      origin,
+      term,
+    ),
+    enabled: filtered,
     queryFn: async ({ signal }) => {
       let cursor: string | null = null;
       const matches: Delivery[] = [];
@@ -230,7 +216,16 @@ function DeliveriesBody({
             { signal },
           ),
         );
-        matches.push(...page.items.filter((row) => row.origin === origin));
+        matches.push(
+          ...page.items.filter(
+            (row) =>
+              (!origin || row.origin === origin) &&
+              (!term ||
+                [row.id, row.preview, row.origin].some((value) =>
+                  value?.toLocaleLowerCase().includes(term),
+                )),
+          ),
+        );
         cursor = page.next_cursor;
       } while (cursor);
       return matches;
@@ -238,90 +233,87 @@ function DeliveriesBody({
   });
   const all = { value: "all", label: copy("All", "全部") };
   return (
-    <Page
-      title={copy("Deliveries", "投递记录")}
-      actions={picker}
-      description={copy(
-        "Inspect what arrived and whether Main opened it.",
-        "查看收到的消息，以及主线程是否已打开。",
-      )}
-      toolbar={
-        <Toolbar
-          filters={
-            <>
-              <ChoiceField
-                label={copy("Admission", "接收结果")}
-                hideLabel
-                variant="filter"
-                value={status || "all"}
-                onValueChange={(value) => {
-                  setLocalPage(0);
-                  select({ admission: value === "all" ? null : value });
-                }}
-                options={[
-                  all,
-                  { value: "accepted", label: copy("Accepted", "已接收") },
-                  { value: "full", label: copy("Inbox full", "收件箱已满") },
-                ]}
-              />
-              <SegmentedControl
-                label={copy("Inbox state", "收件状态")}
+    <div className={styles.tabBody}>
+      <Toolbar
+        search={search}
+        searchLabel={copy("Search deliveries", "搜索投递记录")}
+        onSearchChange={(value) => {
+          setLocalPage(0);
+          select({ q: value || null });
+        }}
+        filters={
+          <>
+            <ChoiceField
+              label={copy("Admission", "接收结果")}
+              hideLabel
+              variant="filter"
+              value={status || "all"}
+              onValueChange={(value) => {
+                setLocalPage(0);
+                select({ admission: value === "all" ? null : value });
+              }}
+              options={[
+                all,
+                { value: "accepted", label: copy("Accepted", "已接收") },
+                { value: "full", label: copy("Inbox full", "收件箱已满") },
+              ]}
+            />
+            <SegmentedControl
+              label={copy("Inbox state", "收件箱状态")}
+              size="sm"
+              value={inbox || "all"}
+              onValueChange={(value) => {
+                setLocalPage(0);
+                select({ inbox: value === "all" ? null : value });
+              }}
+              options={[
+                all,
+                { value: "unread", label: copy("Unread", "未读") },
+                { value: "read", label: copy("Read", "已读") },
+              ]}
+            />
+            <ChoiceField
+              label={copy("Origin", "来源")}
+              hideLabel
+              variant="filter"
+              value={origin || "all"}
+              onValueChange={(value) => {
+                setLocalPage(0);
+                select({ origin: value === "all" ? null : value });
+              }}
+              options={[
+                { ...all, label: copy("All origins", "所有来源") },
+                { value: "github", label: "GitHub" },
+                {
+                  value: "lark",
+                  label: copy("Lark / Feishu", "飞书 / Lark"),
+                },
+                { value: "worker", label: copy("Worker", "工作线程") },
+                { value: "schedule", label: copy("Schedule", "计划") },
+                {
+                  value: "input",
+                  label: copy("Headless input", "API 输入"),
+                },
+              ]}
+            />
+            {origin && (
+              <Button
+                variant="outline"
                 size="sm"
-                value={inbox || "all"}
-                onValueChange={(value) => {
+                disabled={originQuery.isFetching}
+                onClick={() => {
                   setLocalPage(0);
-                  select({ inbox: value === "all" ? null : value });
+                  void originQuery.refetch();
                 }}
-                options={[
-                  all,
-                  { value: "unread", label: copy("Unread", "未读") },
-                  { value: "read", label: copy("Read", "已读") },
-                ]}
-              />
-              <ChoiceField
-                label={copy("Origin", "来源")}
-                hideLabel
-                variant="filter"
-                value={origin || "all"}
-                onValueChange={(value) => {
-                  setLocalPage(0);
-                  select({ origin: value === "all" ? null : value });
-                }}
-                options={[
-                  { ...all, label: copy("All origins", "所有来源") },
-                  { value: "github", label: "GitHub" },
-                  {
-                    value: "lark",
-                    label: copy("Lark / Feishu", "飞书 / Lark"),
-                  },
-                  { value: "worker", label: copy("Worker", "工作线程") },
-                  { value: "schedule", label: copy("Schedule", "排程") },
-                  {
-                    value: "input",
-                    label: copy("Headless input", "无界面输入"),
-                  },
-                ]}
-              />
-              {origin && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={originQuery.isFetching}
-                  onClick={() => {
-                    setLocalPage(0);
-                    void originQuery.refetch();
-                  }}
-                >
-                  <Icon name="refresh" />
-                  {copy("Refresh results", "刷新结果")}
-                </Button>
-              )}
-            </>
-          }
-        />
-      }
-    >
-      {origin ? (
+              >
+                <Icon name="refresh" />
+                {copy("Refresh results", "刷新结果")}
+              </Button>
+            )}
+          </>
+        }
+      />
+      {filtered ? (
         originQuery.isPending ? (
           <Loading />
         ) : originQuery.isError ? (
@@ -378,11 +370,11 @@ function DeliveriesBody({
           </CollectionFooter>
         </>
       )}
-    </Page>
+    </div>
   );
 }
 
-function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
+export function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
   const { copy } = useCopy();
   const sourceLabel = useSourceLabel();
   const { workspaceId } = useApp();
@@ -392,14 +384,20 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
     10000,
   );
   if (query.isPending) return <Loading page />;
-  if (query.isError) return <ErrorPage error={query.error} />;
+  if (query.isError)
+    return query.error instanceof AppError && query.error.status === 404 ? (
+      <ClawNotFound />
+    ) : (
+      <ErrorPage error={query.error} />
+    );
   const row = query.data;
   const state = inboxState(row);
-  const back = url(appPath(workspaceId!, "deliveries"), {
-    claw: claw.id,
+  const back = url(appPath(workspaceId!, claw.id), {
+    tab: "deliveries",
     inbox: params.get("inbox"),
     admission: params.get("admission"),
     origin: params.get("origin"),
+    q: params.get("q"),
   });
   const source = row.source ?? {};
   const sourceSession =
@@ -414,7 +412,7 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
     <Rail>
       <RailSection title={copy("Delivery", "投递记录")}>
         <RailRow label={copy("Status", "状态")}>
-          <Status state={row.status} />
+          <ClawStatePill state={row.status} />
         </RailRow>
         <RailRow label={copy("Origin", "来源")}>
           {sourceLabel(row.origin)}
@@ -426,8 +424,8 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
         <RailRow label={copy("Read", "已读时间")}>
           <DateTime value={row.read_at} />
         </RailRow>
-        <RailRow label={copy("Inbox state", "收件状态")}>
-          {state ? <Status state={state} /> : "—"}
+        <RailRow label={copy("Inbox state", "收件箱状态")}>
+          {state ? <ClawStatePill state={state} /> : "—"}
         </RailRow>
       </RailSection>
       <RailSection title={copy("Execution", "执行")}>
@@ -469,7 +467,7 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
         )}
         {connector && (
           <RailRow label={copy("Source Connector", "来源连接器")}>
-            <ClawLink id={claw.id} page="connectors" query={{ connector }}>
+            <ClawLink id={claw.id} page="connectors" resource={connector}>
               {copy("Open connector", "打开连接器")}
             </ClawLink>
           </RailRow>
@@ -486,7 +484,7 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
           avatar={<Icon name="inbox" />}
           name={sourceLabel(row.origin)}
           resourceKey={row.id}
-          status={<Status state={row.status} />}
+          status={<ClawStatePill state={row.status} />}
         />
       }
     >
@@ -494,7 +492,15 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
         <div className={styles.detailSections}>
           <Section
             title={copy("Message", "消息")}
-            actions={row.content !== null && <CopyButton value={row.content} />}
+            actions={
+              row.content !== null && (
+                <CopyButton
+                  variant="ghost"
+                  iconOnly={false}
+                  value={row.content}
+                />
+              )
+            }
           >
             {row.content === null ? (
               <p className={styles.muted}>
@@ -509,7 +515,9 @@ function DeliveryRecord({ claw, id }: { claw: Claw; id: string }) {
           {Object.keys(source).length > 0 && (
             <Section
               title={copy("Source payload", "来源数据")}
-              actions={<CopyButton value={payload} />}
+              actions={
+                <CopyButton variant="ghost" iconOnly={false} value={payload} />
+              }
             >
               <pre className={`${styles.payload} ${styles.jsonPayload}`}>
                 {payload}

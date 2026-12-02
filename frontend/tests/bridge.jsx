@@ -1,7 +1,7 @@
 // The Service supplies this virtual module in production. Keep its data and
 // routing hooks real; substitute only the Console host and visual primitives.
 import React, { createContext, useContext } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 export {
   useMutation,
   useQuery,
@@ -9,18 +9,73 @@ export {
   useQueryClient,
 } from "@tanstack/react-query";
 export { useTranslation } from "react-i18next";
-export { React, Link, useNavigate, useSearchParams };
+export { React, Link, useNavigate, useParams, useSearchParams };
 
 export const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
-export const useAccess = () => ({ can: () => true });
+export const useAccess = () => {
+  const { admin } = useContext(AppContext);
+  return { can: (verb) => verb !== "admin" || admin };
+};
 export const useToast = () => ({ add() {} });
 export const bridgeVersion = 1;
 
 const Container = ({ children }) => <div>{children}</div>;
 export const Sections = Container;
-export const Toolbar = ({ filters, children }) => (
+export const IconTile = Container;
+export const CopyButton = () => <button type="button">Copy</button>;
+export const CopyableId = ({ value }) => <code>{value}</code>;
+export const NotFoundPage = ({ title, description, actions }) => (
+  <main>
+    <h1>{title}</h1>
+    <p>{description}</p>
+    {actions}
+  </main>
+);
+export const ResourceIdentity = ({ name, description, to }) => (
+  <Link to={to}>
+    <span>{name}</span> {description && <span>{description}</span>}
+  </Link>
+);
+export const StatusPill = ({ children, ...props }) => (
+  <span {...props}>{children}</span>
+);
+export const StatePill = ({ label, state }) => (
+  <span data-state={state}>{label}</span>
+);
+export function useTabParam(tabs) {
+  const [search, setSearch] = useSearchParams();
+  const requested = search.get("tab");
+  return [
+    tabs.includes(requested) ? requested : tabs[0],
+    (next) =>
+      setSearch(
+        (current) => {
+          const result = new URLSearchParams(current);
+          if (next === tabs[0]) result.delete("tab");
+          else result.set("tab", next);
+          return result;
+        },
+        { replace: true },
+      ),
+  ];
+}
+export const Toolbar = ({
+  search,
+  searchLabel,
+  onSearchChange,
+  filters,
+  children,
+}) => (
   <div>
+    {onSearchChange && (
+      <input
+        type="search"
+        aria-label={searchLabel}
+        value={search}
+        onChange={(event) => onSearchChange(event.target.value)}
+      />
+    )}
     {filters}
     {children}
   </div>
@@ -33,6 +88,7 @@ export const FormSection = ({ title, description, children }) => (
   </section>
 );
 export const ListRows = Container;
+export const ListRowsEmpty = Container;
 export const ListRow = ({ name, secondary, control, actions }) => (
   <div>
     {name}
@@ -66,13 +122,52 @@ export const DetailLayout = ({ children, rail }) => (
     {rail}
   </div>
 );
-export const DetailPage = ({ header, children }) => (
+export const DetailPage = ({
+  header,
+  back,
+  backLabel,
+  children,
+  tabs,
+  tab,
+  onTabChange,
+  rail,
+}) => (
   <main>
+    {back && <Link to={back}>{backLabel}</Link>}
     {header}
+    {tabs && (
+      <div role="tablist">
+        {tabs.map(({ value, label }) => (
+          <button
+            key={value}
+            role="tab"
+            aria-selected={value === tab}
+            onClick={() => onTabChange(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    )}
     {children}
+    {rail}
   </main>
 );
-export const DetailHeader = ({ name }) => <h1>{name}</h1>;
+export const DetailHeader = ({
+  name,
+  status,
+  description,
+  resourceKey,
+  actions,
+}) => (
+  <header>
+    <h1>{name}</h1>
+    {status}
+    {description && <p>{description}</p>}
+    {resourceKey && <code>{resourceKey}</code>}
+    {actions}
+  </header>
+);
 export const Page = ({ title, titleAction, actions, toolbar, children }) => (
   <main>
     <h1>{title}</h1>
@@ -92,9 +187,10 @@ export const Section = ({ title, actions, children }) => (
 export const Loading = () => <span>Loading</span>;
 export const ErrorPage = ({ error }) => <p role="alert">{error.message}</p>;
 export const ErrorNotice = ErrorPage;
-export const Empty = ({ title, action }) => (
-  <div>
-    {title}
+export const Empty = ({ title, description, action }) => (
+  <div data-empty>
+    <h2>{title}</h2>
+    {description && <p>{description}</p>}
     {action}
   </div>
 );

@@ -2,6 +2,7 @@ import React from "react";
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,7 @@ import {
 } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
-import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, expect, test } from "vitest";
 import contribution from "../src/index";
 import { AppContext } from "./bridge";
@@ -21,6 +22,7 @@ const claw = {
   id: "alpha",
   name: "Alpha",
   workspace_id: "test",
+  agent_id: "agent-alpha",
   worker_models: [],
   environment_id: "env",
 };
@@ -39,9 +41,47 @@ const usage = [
     },
   },
 ];
-const pagePath = (id) => `/workspace/test/apps/a13n.claw/${id}`;
+const root = "/workspace/test/apps/a13n.claw/claws";
+const detail = (id = "alpha", tab) =>
+  `${root}/${id}${tab ? `?tab=${tab}` : ""}`;
+const pagePath = (tab) => detail("alpha", tab === "overview" ? undefined : tab);
+const summary = {
+  agent_name: "Fixture Agent",
+  model: "fixture-model",
+  unread_deliveries: 3,
+  connector_count: 2,
+  schedule_count: 1,
+  enabled_schedule_count: 1,
+  attention_count: 0,
+  main_thread_state: "idle",
+  last_activity_at: "2026-11-18T00:00:00Z",
+};
+const clawPage = (items) => ({
+  ...collection(items.map((item) => ({ ...item, summary }))),
+  total: items.length,
+});
+const CurrentLocation = () => {
+  const { pathname, search } = useLocation();
+  return (
+    <output aria-label="Location">
+      {pathname}
+      {search}
+    </output>
+  );
+};
 const defaultReply = (path) => {
-  if (path.startsWith("/claws?")) return response(collection([claw, other]));
+  if (path === "/claws" || path.startsWith("/claws?")) {
+    const term = new URL(path, "https://test.example").searchParams
+      .get("q")
+      ?.toLowerCase();
+    return response(
+      clawPage(
+        [claw, other].filter(
+          (item) => !term || item.name.toLowerCase().includes(term),
+        ),
+      ),
+    );
+  }
   if (path.endsWith("/usage?days=7")) return response(usage);
   if (path === "/claws/alpha" || path === "/claws/beta") {
     return response({
@@ -55,7 +95,12 @@ const defaultReply = (path) => {
   return response(collection());
 };
 
-async function mount(entry, request = defaultReply, language = "en") {
+async function mount(
+  entry,
+  request = defaultReply,
+  language = "en",
+  admin = true,
+) {
   const i18n = createInstance();
   await i18n.init({
     lng: language,
@@ -70,30 +115,19 @@ async function mount(entry, request = defaultReply, language = "en") {
       <AppContext.Provider
         value={{
           workspaceId: "test",
+          admin,
           queryKey: (...parts) => ["claw", "test", ...parts],
           request,
         }}
       >
         <QueryClientProvider client={cache}>
           <MemoryRouter initialEntries={[entry]}>
-            <nav>
-              <Link to={pagePath("connectors")}>Connector navigation</Link>
-              <Link to={`${pagePath("overview")}?claw=alpha`}>
-                Alpha deep link
-              </Link>
-            </nav>
+            <CurrentLocation />
             <Routes>
-              {contribution.settings.map(({ id, component: Page }) => (
-                <Route
-                  key={id}
-                  path="/workspace/test/settings/app.a13n.claw.settings"
-                  element={<Page />}
-                />
-              ))}
               {contribution.pages.map(({ id, component: Page }) => (
                 <Route
                   key={id}
-                  path={pagePath(id)}
+                  path={`/workspace/test/apps/a13n.claw/${id}/*`}
                   element={<Page key={id} />}
                 />
               ))}
@@ -108,24 +142,76 @@ async function mount(entry, request = defaultReply, language = "en") {
 
 afterEach(() => {
   cleanup();
-  sessionStorage.clear();
 });
 
-test("Claw selection survives sidebar navigation; a deep link overrides it", async () => {
-  await mount(pagePath("overview"));
-  fireEvent.change(await screen.findByRole("combobox", { name: "Claw" }), {
+test("directory lists/searches Claws and the selected detail has addressable tabs", async () => {
+  await mount(root);
+  expect(await screen.findByRole("link", { name: /Alpha/ })).toBeTruthy();
+  expect(screen.getByRole("link", { name: /Beta/ })).toBeTruthy();
+  expect(screen.getAllByText("Fixture Agent · fixture-model")).toHaveLength(2);
+  expect(screen.queryByRole("link", { name: "View Claw" })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Claws" }), {
     target: { value: "beta" },
   });
-  expect((await screen.findByRole("combobox", { name: "Claw" })).value).toBe(
-    "beta",
-  );
-  fireEvent.click(screen.getByRole("link", { name: "Connector navigation" }));
-  await screen.findByRole("heading", { name: "Connectors" });
-  expect(screen.getByRole("combobox", { name: "Claw" }).value).toBe("beta");
-  fireEvent.click(screen.getByRole("link", { name: "Alpha deep link" }));
   await waitFor(() =>
-    expect(screen.getByRole("combobox", { name: "Claw" }).value).toBe("alpha"),
+    expect(screen.queryByRole("link", { name: /Alpha/ })).toBeNull(),
   );
+  fireEvent.click(await screen.findByRole("link", { name: /Beta/ }));
+  expect(await screen.findByRole("heading", { name: "Beta" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "Connectors" }));
+  expect(screen.getByLabelText("Location").textContent).toBe(
+    detail("beta", "connectors"),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  expect(screen.getByLabelText("Location").textContent).toBe(detail("beta"));
+});
+
+test("only Claws with a Main Thread offer the quick action", async () => {
+  await mount(root, () =>
+    response(
+      clawPage([
+        { ...claw, main_session_id: "ses", main_thread_id: "thr" },
+        other,
+      ]),
+    ),
+  );
+  const link = await screen.findByRole("link", { name: "Open Main Thread" });
+  expect(link.getAttribute("href")).toBe(
+    "/workspace/test/sessions/ses/threads/thr",
+  );
+  expect(screen.queryByRole("link", { name: "View Claw" })).toBeNull();
+});
+
+test.each([true, false])(
+  "empty directory uses the Page frame and gates creation (admin=%s)",
+  async (admin) => {
+    await mount(root, () => response(clawPage([])), "en", admin);
+    const empty = await screen.findByRole("heading", { name: "No Claws yet" });
+    expect(empty.closest("main")).toBe(screen.getByRole("main"));
+    expect(screen.getAllByRole("heading", { name: "Claw" })).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: "New Claw" })).toHaveLength(
+      admin ? 1 : 0,
+    );
+    if (!admin)
+      expect(
+        screen.getByText("Ask a workspace administrator to create a Claw."),
+      ).toBeTruthy();
+  },
+);
+
+test("archived Claw and unknown subroutes offer a link to the directory", async () => {
+  const request = () => response({ error: { message: "Not found" } }, 404);
+  await mount(detail("archived"), request);
+  expect(
+    (await screen.findByRole("link", { name: "Back to Claw" })).getAttribute(
+      "href",
+    ),
+  ).toBe(root);
+  cleanup();
+  await mount(`${root}/alpha/unknown`, request);
+  expect(
+    await screen.findByRole("heading", { name: "Claw page not found" }),
+  ).toBeTruthy();
 });
 
 test("saving a connector invalidates an otherwise fresh connector list", async () => {
@@ -176,7 +262,7 @@ test("Fresh Schedule retry preserves the key until the payload changes", async (
     }
     return defaultReply(path);
   };
-  await mount(`${pagePath("schedules")}?schedule=new&mode=fresh`, request);
+  await mount(`${root}/alpha/schedules/new?mode=fresh`, request);
   fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
     target: { value: "New schedule" },
   });
@@ -237,7 +323,13 @@ test.each([
   [
     "missing",
     "Open Project settings",
-    "/workspace/test/settings/app.a13n.claw.settings?claw=alpha&section=project",
+    detail("alpha", "settings"),
+    /Select a usable Environment/,
+  ],
+  [
+    "deleting",
+    "Open Project settings",
+    detail("alpha", "settings"),
     /Select a usable Environment/,
   ],
 ])(
@@ -261,27 +353,28 @@ test.each([
   },
 );
 
-test("Workspace Settings is admin-only and the Dashboard follows Console language", async () => {
+test("the single Claw entry follows Console terminology and hides Settings for readers", async () => {
   expect(contribution.navigation).toEqual({
     label: { en: "Claw", "zh-CN": "Claw" },
     icon: "robot",
   });
-  expect(contribution.pages[0].label).toEqual({
-    en: "Overview",
-    "zh-CN": "总览",
-  });
-  expect(contribution.pages.map(({ id }) => id)).toEqual([
-    "overview",
-    "deliveries",
-    "connectors",
-    "schedules",
+  expect(contribution.pages.map(({ id, label }) => ({ id, label }))).toEqual([
+    { id: "claws", label: { en: "Claw", "zh-CN": "Claw" } },
   ]);
-  expect(contribution.settings).toMatchObject([
-    { id: "settings", scope: "workspace", permission: "admin" },
-  ]);
-  await mount(pagePath("overview"), defaultReply, "zh-CN");
+  expect(contribution.settings).toBeUndefined();
+  const { container } = await mount(
+    detail("alpha", "settings"),
+    defaultReply,
+    "zh-CN",
+    false,
+  );
   expect(await screen.findByRole("heading", { name: "用量" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "查看未读" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "概览" })).toBeTruthy();
+  expect((await screen.findAllByText("Token 数")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("tab", { name: "设置" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "计划" }));
+  expect(await screen.findByText("已启用")).toBeTruthy();
+  expect(container.textContent).not.toContain("排程");
 });
 
 test("delivery detail links the exact worker thread, worker run, and source connector", async () => {
@@ -304,7 +397,7 @@ test("delivery detail links the exact worker thread, worker run, and source conn
       connector_id: "connector-one",
     },
   };
-  await mount(`${pagePath("deliveries")}?claw=alpha&delivery=d1`, (path) =>
+  await mount(`${root}/alpha/deliveries/d1`, (path) =>
     path === "/claws/alpha/deliveries/d1"
       ? response(delivery)
       : defaultReply(path),
@@ -322,9 +415,7 @@ test("delivery detail links the exact worker thread, worker run, and source conn
   expect(hrefs).toContain(
     "/workspace/test/sessions/main-session/threads/main-thread/runs/main-run",
   );
-  expect(hrefs).toContain(
-    "/workspace/test/apps/a13n.claw/connectors?claw=alpha&connector=connector-one",
-  );
+  expect(hrefs).toContain(`${root}/alpha/connectors/connector-one`);
 });
 
 test("origin filter scans later pages and retains matching rows", async () => {
@@ -350,7 +441,7 @@ test("origin filter scans later pages and retains matching rows", async () => {
       return response({ items: [row("later", "github")], next_cursor: null });
     return defaultReply(path);
   };
-  await mount(`${pagePath("deliveries")}?claw=alpha`, request);
+  await mount(pagePath("deliveries"), request);
   fireEvent.change(await screen.findByRole("combobox", { name: "Origin" }), {
     target: { value: "github" },
   });
@@ -363,32 +454,126 @@ test("origin filter scans later pages and retains matching rows", async () => {
   ).toBe(true);
 });
 
-test("settings keeps draft and immediate project operations in separate sections", async () => {
-  const { container } = await mount(
-    "/workspace/test/settings/app.a13n.claw.settings?claw=alpha",
+test("settings resyncs clean fields while preserving a dirty draft until discard", async () => {
+  const { cache } = await mount(detail("alpha", "settings"));
+  const field = () => screen.getByRole("textbox", { name: "Name" });
+  expect((await screen.findByRole("textbox", { name: "Name" })).value).toBe(
+    "Alpha",
   );
-  const name = await screen.findByRole("textbox", { name: "Name" });
-  fireEvent.change(name, { target: { value: "Draft" } });
+  const refresh = (name) =>
+    act(() => {
+      cache.setQueryData(["claw", "test", "/claws/alpha"], (overview) => ({
+        ...overview,
+        claw: { ...overview.claw, name },
+      }));
+    });
+  refresh("Externally renamed");
+  await waitFor(() => expect(field().value).toBe("Externally renamed"));
+  fireEvent.change(field(), { target: { value: "Draft" } });
+  refresh("New server value");
+  await screen.findByRole("heading", { name: "New server value" });
+  expect(field().value).toBe("Draft");
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+  expect(field().value).toBe("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(field().value).toBe("New server value");
+  fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+  expect(field().value).toBe("New server value");
+  expect(await screen.findAllByText("Agent revision")).not.toHaveLength(0);
+});
+
+test("a failed background refresh preserves a settings draft", async () => {
+  let unavailable = false;
+  const { cache } = await mount(detail("alpha", "settings"), (path) =>
+    path === "/claws/alpha" && unavailable
+      ? response({ error: { message: "Claw temporarily unavailable" } }, 503)
+      : defaultReply(path),
+  );
+  const field = await screen.findByRole("textbox", { name: "Name" });
+  fireEvent.change(field, { target: { value: "Draft" } });
+  const refresh = () =>
+    act(() =>
+      cache.refetchQueries({ queryKey: ["claw", "test", "/claws/alpha"] }),
+    );
+  unavailable = true;
+  await refresh();
+  expect(await screen.findByText("Claw temporarily unavailable")).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Name" })).toBe(field);
+  expect(field.value).toBe("Draft");
+  unavailable = false;
+  await refresh();
+  await waitFor(() =>
+    expect(screen.queryByText("Claw temporarily unavailable")).toBeNull(),
+  );
+  expect(field.value).toBe("Draft");
+});
+
+test("cancelled Main is visible in the Claw header and overview", async () => {
+  await mount(detail(), (path) =>
+    path === "/claws/alpha"
+      ? response({
+          claw,
+          project,
+          main: { current_run_id: null, last_status: "cancelled" },
+          unread: 0,
+          read: 0,
+        })
+      : defaultReply(path),
+  );
+  expect(await screen.findByText("Latest Main Run cancelled")).toBeTruthy();
+  expect(screen.getAllByText("Cancelled")).toHaveLength(2);
+});
+
+test("creating a Claw opens its own detail page", async () => {
+  const created = { ...claw, id: "newly-created", name: "Created Claw" };
+  await mount(`${root}/new`, (path, init) => {
+    if (path === "/claws" && init?.method === "POST") {
+      expect(JSON.parse(init.body)).toMatchObject({
+        name: created.name,
+        agent_id: "agent",
+        service_account_id: "account",
+      });
+      return response(created, 201);
+    }
+    if (path === "/claws/newly-created")
+      return response({
+        claw: created,
+        main: null,
+        project,
+        unread: 0,
+        read: 0,
+      });
+    if (path === "/project-resources/agent")
+      return response(collection([{ id: "agent", name: "Fixture Agent" }]));
+    if (path === "/project-resources/account")
+      return response(collection([{ id: "account", name: "Fixture Account" }]));
+    return defaultReply(path);
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Name" }), {
+    target: { value: created.name },
+  });
+  await screen.findByRole("option", { name: "Fixture Agent" });
+  fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), {
+    target: { value: "agent" },
+  });
+  await screen.findByRole("option", { name: "Fixture Account" });
   fireEvent.change(
-    screen.getByRole("combobox", { name: "Claw settings sections" }),
-    { target: { value: "project" } },
+    screen.getByRole("combobox", { name: "Automation service account" }),
+    { target: { value: "account" } },
   );
-  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
-  expect(await screen.findByText("Agent revision")).toBeTruthy();
-  fireEvent.change(
-    screen.getByRole("combobox", { name: "Claw settings sections" }),
-    { target: { value: "general" } },
-  );
-  expect(screen.getByRole("textbox", { name: "Name" }).value).toBe("Draft");
+  fireEvent.click(screen.getByRole("button", { name: "Create Claw" }));
   expect(
-    container.querySelector('form [data-field-layout="setting"]'),
+    await screen.findByRole("heading", { name: created.name }),
   ).toBeTruthy();
+  expect(screen.getByLabelText("Location").textContent).toBe(
+    detail(created.id),
+  );
 });
 
 test("resource picker belongs to a labeled form field", async () => {
-  const { container } = await mount(
-    "/workspace/test/settings/app.a13n.claw.settings?new=1",
-  );
+  const { container } = await mount(`${root}/new`);
   const picker = await screen.findByRole("combobox", { name: "Agent" });
   expect(picker.closest('[data-slot="field"]')).toBeTruthy();
   expect(
@@ -410,7 +595,7 @@ test("headless origin filter matches the API input origin", async () => {
     session_id: null,
     created_at: "2026-01-01T00:00:00Z",
   };
-  await mount(`${pagePath("deliveries")}?claw=alpha`, (path) =>
+  await mount(pagePath("deliveries"), (path) =>
     path.startsWith("/claws/alpha/deliveries?limit=100")
       ? response(collection([entry]))
       : defaultReply(path),
@@ -428,26 +613,23 @@ test("Worker model guidance saves edited alternatives and can discard a new row"
     worker_models: [{ model: "model-a", description: "Original guidance" }],
   };
   let saved;
-  await mount(
-    "/workspace/test/settings/app.a13n.claw.settings?claw=alpha",
-    (path, init) => {
-      if (path.startsWith("/claws?"))
-        return response(collection([configured, other]));
-      if (path === "/claws/alpha/settings" && init?.method === "PUT") {
-        saved = JSON.parse(init.body);
-        return response(configured);
-      }
-      if (path === "/claws/alpha")
-        return response({
-          claw: configured,
-          unread: 0,
-          read: 0,
-          main: null,
-          project,
-        });
-      return defaultReply(path);
-    },
-  );
+  await mount(detail("alpha", "settings"), (path, init) => {
+    if (path.startsWith("/claws?"))
+      return response(collection([configured, other]));
+    if (path === "/claws/alpha/settings" && init?.method === "PUT") {
+      saved = JSON.parse(init.body);
+      return response(configured);
+    }
+    if (path === "/claws/alpha")
+      return response({
+        claw: configured,
+        unread: 0,
+        read: 0,
+        main: null,
+        project,
+      });
+    return defaultReply(path);
+  });
   expect(
     await screen.findByText(/Main's own model, which is always allowed/),
   ).toBeTruthy();
@@ -524,15 +706,16 @@ test("egress authorization uses the Environment captured when the editor opened"
   fireEvent.click(
     screen.getByRole("checkbox", { name: "Use for Project egress" }),
   );
-  cache.setQueryData(["claw", "test", "/claws", "switcher"], (value) => ({
-    ...value,
-    pages: value.pages.map((page) => ({
-      ...page,
-      items: page.items.map((item) =>
-        item.id === "alpha" ? { ...item, environment_id: "new-env" } : item,
-      ),
-    })),
-  }));
+  act(() => {
+    cache.setQueryData(["claw", "test", "/claws/alpha"], (overview) => ({
+      ...overview,
+      claw: {
+        ...overview.claw,
+        environment_id: "new-env",
+        name: "Updated from server",
+      },
+    }));
+  });
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Stale authorization" },
   });
@@ -704,10 +887,7 @@ test.each([
         return response(collection([{ id: "browser-1", name: "Browser" }]));
       return defaultReply(path);
     };
-    await mount(
-      "/workspace/test/settings/app.a13n.claw.settings?claw=alpha&section=project",
-      request,
-    );
+    await mount(detail("alpha", "settings"), request);
     const buttons = await screen.findAllByRole("button", {
       name: "Change binding",
     });

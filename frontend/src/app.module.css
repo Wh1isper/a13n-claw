@@ -54,16 +54,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.dot + * {
-  margin-left: 4px;
-}
 .link:focus-visible {
   outline: 2px solid var(--a13n-signal);
   outline-offset: 2px;
@@ -156,28 +146,6 @@
     overflow-wrap: anywhere;
   }
 }
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  color: var(--a13n-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.status[data-live] .dot {
-  background: var(--a13n-success);
-}
-.status[data-variant="warning"] {
-  color: var(--a13n-warning);
-  background: color-mix(in srgb, var(--a13n-warning) 11%, transparent);
-}
-.status[data-variant="error"] {
-  color: var(--a13n-danger);
-  background: color-mix(in srgb, var(--a13n-danger) 11%, transparent);
-}
 .link {
   gap: 3px;
   align-items: center;
@@ -191,25 +159,6 @@
 .link:hover {
   color: var(--a13n-signal);
   text-decoration-color: currentColor;
-}
-.settingsPage {
-  display: grid;
-  gap: 24px;
-}
-.settingsPage [hidden] {
-  display: none;
-}
-.settingsBar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.key {
-  color: var(--a13n-secondary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
 .detailSections {
   display: grid;
@@ -299,10 +248,6 @@
 .endpoint button {
   flex: none;
 }
-.headerActions {
-  width: max-content;
-  max-width: 100%;
-}
 @media (min-width: 1100px) {
   .headerActions {
     flex-wrap: nowrap;
@@ -334,12 +279,6 @@
   border-left-color: var(--a13n-signal);
   background: color-mix(in srgb, var(--a13n-signal) 8%, var(--a13n-canvas));
 }
-.status[data-variant="warning"] {
-  color: color-mix(in srgb, var(--a13n-warning) 55%, var(--a13n-text));
-}
-.status[data-variant="warning"] .dot {
-  background: var(--a13n-warning);
-}
 .dangerActions {
   display: flex;
   flex-direction: column;
@@ -364,4 +303,22 @@
     grid-column: 2;
     justify-self: start;
   }
+}
+
+.directoryStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tabHeading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tabBody {
+  display: grid;
+  gap: 16px;
 }

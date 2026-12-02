@@ -18,6 +18,7 @@ from a13n_service.runs.browsers.tables import BrowserRow
 from a13n_service.runs.environments.schemas import EnvironmentFailure
 from a13n_service.runs.requests import CurrentRuntime
 from a13n_service.runs.schemas import Failure
+from a13n_service.runs.tables import RunRow, ThreadRow
 from a13n_service.tenancy.access import workspace_scope
 from a13n_service.tenancy.app_plugins import app_router
 from a13n_service.tenancy.authorize import WorkspaceScope
@@ -25,7 +26,7 @@ from a13n_service.tenancy.requests import Actor, WorkspaceId
 from a13n_service.tenancy.tables import GrantRow, PrincipalRow, WorkspaceRow
 from a13n_service.usage.schemas import ModelMetrics
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import (
@@ -39,12 +40,16 @@ from .. import (
 from ..models import (
     APP_ID,
     Claw,
+    Connector,
     InboxItem,
+    Schedule,
     claw_context,
 )
 from .common import Name, PageSize, ResourceId, get_claw, lock_active_claw, prepare_claw_admission
 
 router = app_router(APP_ID)
+
+_UNAVAILABLE_PROJECT_STATES = ("missing", "lost", "failed", "deleting", "deleted", "unavailable")
 
 
 class WorkerModel(BaseModel):
@@ -129,6 +134,28 @@ class ClawView(Settings):
     created_at: datetime
 
 
+class ClawSummary(BaseModel):
+    agent_name: str | None
+    model: str | None
+    unread_deliveries: int
+    connector_count: int
+    schedule_count: int
+    enabled_schedule_count: int
+    attention_count: int
+    main_thread_state: str
+    last_activity_at: datetime
+
+
+class ClawListItem(ClawView):
+    summary: ClawSummary
+
+
+class ClawList(BaseModel):
+    items: list[ClawListItem]
+    next_cursor: str | None
+    total: int
+
+
 class ThreadActivity(BaseModel):
     current_run_id: str | None
     last_run_id: str | None
@@ -150,6 +177,8 @@ class ProjectStatus(BaseModel):
 
 class Overview(BaseModel):
     claw: ClawView
+    agent_name: str | None
+    model: str | None
     unread: int
     read: int
     main: ThreadActivity | None
@@ -164,11 +193,20 @@ async def list_claws(
     runtime: CurrentRuntime,
     cursor: str | None = None,
     limit: PageSize = 50,
-) -> dict[str, list[ClawView] | str | None]:
+    q: str | None = None,
+) -> ClawList:
+    filters = [Claw.workspace_id == workspace_id, Claw.archived_at.is_(None)]
+    if q and (term := q.strip()):
+        filters.append(
+            or_(
+                Claw.name.icontains(term, autoescape=True),
+                Claw.id.icontains(term, autoescape=True),
+            )
+        )
     async with short_session(runtime.storage) as session:
         rows, next_cursor = await keyset_page(
             session,
-            select(Claw).where(Claw.workspace_id == workspace_id, Claw.archived_at.is_(None)),
+            select(Claw).where(*filters),
             (Claw.created_at, Claw.id),
             kind="claw",
             owner=workspace_id,
@@ -176,7 +214,147 @@ async def list_claws(
             limit=limit,
             newest_first=False,
         )
-        return {"items": [ClawView.model_validate(row) for row in rows], "next_cursor": next_cursor}
+        total = await session.scalar(select(func.count()).select_from(Claw).where(*filters))
+        if not rows:
+            return ClawList(items=[], next_cursor=next_cursor, total=total or 0)
+
+        ids = [row.id for row in rows]
+        unread = dict(
+            (
+                await session.execute(
+                    select(InboxItem.claw_id, func.count())
+                    .where(InboxItem.claw_id.in_(ids), InboxItem.read_at.is_(None))
+                    .group_by(InboxItem.claw_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        connector_counts = dict(
+            (
+                await session.execute(
+                    select(Connector.claw_id, func.count())
+                    .where(Connector.claw_id.in_(ids))
+                    .group_by(Connector.claw_id)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        schedule_counts = {
+            claw_id: (count, enabled)
+            for claw_id, count, enabled in (
+                await session.execute(
+                    select(Schedule.claw_id, func.count(), func.count().filter(Schedule.enabled))
+                    .where(Schedule.claw_id.in_(ids), Schedule.deleted_at.is_(None))
+                    .group_by(Schedule.claw_id)
+                )
+            ).tuples()
+        }
+        # Read only the projected native fields for this page, with no per-Claw calls.
+        native = {
+            record.claw_id: record
+            for record in (
+                await session.execute(
+                    select(
+                        Claw.id.label("claw_id"),
+                        AgentRow.name.label("agent_name"),
+                        AgentRevisionRow.config["model"].astext.label("model"),
+                        EnvironmentRow.status.label("environment_state"),
+                        EnvironmentRow.failure["permanent"]
+                        .as_boolean()
+                        .label("environment_failed"),
+                        BrowserRow.status.label("browser_state"),
+                        ThreadRow.id.label("thread_id"),
+                        ThreadRow.current_run_id,
+                        ThreadRow.updated_at.label("last_activity_at"),
+                        RunRow.status.label("last_status"),
+                    )
+                    .select_from(Claw)
+                    .outerjoin(
+                        AgentRow,
+                        and_(
+                            AgentRow.id == Claw.agent_id,
+                            AgentRow.workspace_id == workspace_id,
+                            AgentRow.archived_at.is_(None),
+                        ),
+                    )
+                    .outerjoin(
+                        AgentRevisionRow,
+                        and_(
+                            AgentRevisionRow.id
+                            == func.coalesce(Claw.agent_revision_id, AgentRow.default_revision_id),
+                            AgentRevisionRow.agent_id == AgentRow.id,
+                        ),
+                    )
+                    .outerjoin(
+                        EnvironmentRow,
+                        and_(
+                            EnvironmentRow.id == Claw.environment_id,
+                            EnvironmentRow.workspace_id == workspace_id,
+                        ),
+                    )
+                    .outerjoin(
+                        BrowserRow,
+                        and_(
+                            BrowserRow.id == Claw.browser_id,
+                            BrowserRow.workspace_id == workspace_id,
+                        ),
+                    )
+                    .outerjoin(
+                        ThreadRow,
+                        and_(
+                            ThreadRow.id == Claw.main_thread_id,
+                            ThreadRow.workspace_id == workspace_id,
+                        ),
+                    )
+                    .outerjoin(
+                        RunRow,
+                        and_(RunRow.id == ThreadRow.last_run_id, RunRow.thread_id == ThreadRow.id),
+                    )
+                    .where(Claw.id.in_(ids), Claw.workspace_id == workspace_id)
+                )
+            ).all()
+        }
+        items = []
+        for row in rows:
+            info = native[row.id]
+            if info.current_run_id:
+                state = "running"
+            elif info.last_status in ("waiting", "failed", "cancelled"):
+                state = info.last_status
+            elif info.thread_id:
+                state = "idle"
+            else:
+                state = "missing" if row.main_thread_id else "not started"
+            attention = sum(
+                (
+                    info.agent_name is None,
+                    info.environment_failed is True
+                    or info.environment_state in (None, "stopped", *_UNAVAILABLE_PROJECT_STATES),
+                    row.browser_id is not None
+                    and info.browser_state in (None, *_UNAVAILABLE_PROJECT_STATES),
+                    state in ("waiting", "failed", "cancelled", "missing"),
+                )
+            )
+            count, enabled = schedule_counts.get(row.id, (0, 0))
+            summary = ClawSummary(
+                agent_name=info.agent_name,
+                model=info.model,
+                unread_deliveries=unread.get(row.id, 0),
+                connector_count=connector_counts.get(row.id, 0),
+                schedule_count=count,
+                enabled_schedule_count=enabled,
+                attention_count=attention,
+                main_thread_state=state,
+                last_activity_at=info.last_activity_at or row.created_at,
+            )
+            items.append(
+                ClawListItem.model_validate(
+                    {**ClawView.model_validate(row).model_dump(), "summary": summary}
+                )
+            )
+        return ClawList(items=items, next_cursor=next_cursor, total=total or 0)
 
 
 class ResourceChoice(BaseModel):
@@ -599,20 +777,22 @@ async def overview(
                 pass
             else:
                 account_status = "active"
-        default_revision = await session.scalar(
-            select(AgentRow.default_revision_id).where(
-                AgentRow.id == claw.agent_id,
-                AgentRow.workspace_id == workspace_id,
-                AgentRow.archived_at.is_(None),
+        agent = (
+            await session.execute(
+                select(AgentRow.name, AgentRow.default_revision_id).where(
+                    AgentRow.id == claw.agent_id,
+                    AgentRow.workspace_id == workspace_id,
+                    AgentRow.archived_at.is_(None),
+                )
             )
-        )
-        pinned_revision = (
-            await session.get(AgentRevisionRow, claw.agent_revision_id)
-            if claw.agent_revision_id
-            else None
-        )
+        ).one_or_none()
+        default_revision = agent.default_revision_id if agent else None
+        revision_id = claw.agent_revision_id or default_revision
+        pinned_revision = await session.get(AgentRevisionRow, revision_id) if revision_id else None
         return Overview(
             claw=ClawView.model_validate(claw),
+            agent_name=agent.name if agent else None,
+            model=pinned_revision.config.get("model") if pinned_revision else None,
             unread=unread,
             read=read,
             main=activity,

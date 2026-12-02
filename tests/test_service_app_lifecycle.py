@@ -347,11 +347,46 @@ def exercise_lifecycle(
         "a13n.claw",
         {"claw_id": created_with_browser["id"]},
     )
-    archived_created = client.delete(f"/api/v1{base}/claws/{created_with_browser['id']}")
+    browser_path = f"{base}/claws/{created_with_browser['id']}"
+    browser_list = f"{base}/claws?q={created_with_browser['id']}"
+    assert read(browser_list)["items"][0]["summary"]["attention_count"] == 1
+
+    async def mark_browser_lost():
+        async with transaction(runtime.storage) as session:
+            (await session.get_one(BrowserRow, created_with_browser["browser_id"])).status = "lost"
+
+    client.portal.call(mark_browser_lost)
+    assert read(browser_path)["project"]["browser"] == "lost"
+    assert read(browser_list)["items"][0]["summary"]["attention_count"] == 2
+    archived_created = client.delete(f"/api/v1{browser_path}")
     assert archived_created.status_code == 204, archived_created.text
     claw = post(f"{base}/claws", config)
     assert claw["environment_id"] is None
     path = f"{base}/claws/{claw['id']}"
+    other = post(f"{base}/claws", {**config, "name": "Scheduling % desk"})
+    listing = read(f"{base}/claws?limit=1")
+    assert listing["total"] == 2 and listing["next_cursor"]
+    second = read(f"{base}/claws?limit=1&cursor={listing['next_cursor']}")
+    assert {listing["items"][0]["id"], second["items"][0]["id"]} == {claw["id"], other["id"]}
+    assert [row["id"] for row in read(f"{base}/claws?q=%20tEST%20clAW%20")["items"]] == [claw["id"]]
+    assert [row["id"] for row in read(f"{base}/claws?q={other['id'].upper()}")["items"]] == [
+        other["id"]
+    ]
+    assert [row["id"] for row in read(f"{base}/claws?q=%25")["items"]] == [other["id"]]
+    assert not read(f"{base}/claws?q={created_with_browser['id']}")["items"]
+    (matched,) = read(f"{base}/claws?q={claw['id']}")["items"]
+    assert matched["summary"] == {
+        "agent_name": agent["name"],
+        "model": model["key"],
+        "unread_deliveries": 0,
+        "connector_count": 0,
+        "schedule_count": 0,
+        "enabled_schedule_count": 0,
+        "attention_count": 1,
+        "main_thread_state": "not started",
+        "last_activity_at": claw["created_at"],
+    }
+    assert client.delete(f"/api/v1{base}/claws/{other['id']}").status_code == 204
     agent_path = f"/agents/{agent['id']}"
     head = client.get(f"/api/v1{agent_path}")
     assert head.json()["default_revision_id"] == agent["default_revision_id"]
@@ -393,6 +428,8 @@ def exercise_lifecycle(
     connector = post(f"{path}/connectors", connector_body)
     connector_path = f"{path}/connectors/{connector['id']}"
     assert connector["credential_configured"] and "credential" not in connector
+    summary = read(f"{base}/claws?q={claw['id']}")["items"][0]["summary"]
+    assert summary["unread_deliveries"] == summary["connector_count"] == 1
     assert "synthetic-github-credential" not in json.dumps(read(connector_path))
     bad = client.put(f"/api/v1{connector_path}", json={**connector_body, "body-error": True})
     assert bad.status_code == 400 and "synthetic-github-credential" not in bad.text
@@ -1005,6 +1042,8 @@ def exercise_lifecycle(
 
     client.portal.call(drain_fixture_mail)
     eventually(lambda: read(f"/threads/{main['thread_id']}"), lambda row: not row["current_run_id"])
+    summary = read(f"{base}/claws?q={claw['id']}")["items"][0]["summary"]
+    assert summary["main_thread_state"] == "idle"
     expected_usage = read(f"{path}/usage")
     assert sum(row["usage"]["requests"] for row in expected_usage) > 0
     for labels, principal in (
@@ -1057,6 +1096,8 @@ def exercise_lifecycle(
     body = {"name": "Main tick", "prompt": "Original", "rule": rule, "lateness_seconds": 300}
     tick = post(scheduled_path, body)
     tick_url = f"/api/v1{scheduled_path}/{tick['id']}"
+    summary = read(f"{base}/claws?q={inspectable['id']}")["items"][0]["summary"]
+    assert (summary["schedule_count"], summary["enabled_schedule_count"]) == (1, 1)
     changed = client.put(tick_url, json={**body, "name": "Edited", "prompt": "Open me"})
     assert changed.status_code == 200, changed.text
     assert changed.json()["name"] == "Edited" and changed.json()["next_at"] == once.replace(
@@ -1079,6 +1120,8 @@ def exercise_lifecycle(
     assert delivery["content"] == "Open me" and delivery["kind"] == "schedule"
     assert client.delete(tick_url).status_code == 204
     assert read(scheduled_path)["items"] == []
+    summary = read(f"{base}/claws?q={inspectable['id']}")["items"][0]["summary"]
+    assert (summary["schedule_count"], summary["enabled_schedule_count"]) == (0, 0)
     assert read(f"{scheduled_path}/{tick['id']}/occurrences")["items"] == [occurrence]
     assert client.patch(tick_url, json={"enabled": True}).status_code == 404
 

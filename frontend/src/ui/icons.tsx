@@ -13,8 +13,6 @@ export type IconName =
   | "settings"
   | "external"
   | "next"
-  | "copy"
-  | "check"
   | "plus"
   | "refresh"
   | "error"
@@ -69,13 +67,6 @@ const paths: Record<IconName, React.ReactNode> = {
   ),
   external: <path d="M7 17 17 7M9 7h8v8" />,
   next: <path d="m9 6 6 6-6 6" />,
-  copy: (
-    <>
-      <rect x="8" y="8" width="11" height="12" rx="2" />
-      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3" />
-    </>
-  ),
-  check: <path d="m5 12 4 4L19 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   refresh: (
     <path d="M20 8a8 8 0 0 0-14-2L3 9m0-5v5h5M4 16a8 8 0 0 0 14 2l3-3m0 5v-5h-5" />
