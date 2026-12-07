@@ -32,6 +32,7 @@ from .feishu import (
     group_allowed,
     reply_key,
     sender_allowed,
+    unmentioned_group_allowed,
 )
 from .github_poll import GitHubSettings
 from .models import APP_ID, Connector
@@ -262,7 +263,7 @@ def allows_lark(settings: LarkSettings, message: InboundMessage) -> bool:
     if not message.is_group:
         return settings.direct_messages
     return group_allowed(settings, message.chat_id) and (
-        message.mentioned or message.chat_id in settings.unmentioned_groups
+        message.mentioned or unmentioned_group_allowed(settings, message.chat_id)
     )
 
 

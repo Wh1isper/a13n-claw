@@ -3,7 +3,7 @@
 import pytest
 
 from a13n_claw.service_app.connectors import allows_lark
-from a13n_claw.service_app.feishu import InboundMessage, LarkSettings
+from a13n_claw.service_app.feishu import InboundMessage, LarkSettings, unmentioned_group_allowed
 
 
 def message(*, sender="ou_member", chat="oc_group", group=True, mentioned=True):
@@ -38,19 +38,35 @@ def test_lark_sender_wildcard_allows_users_but_not_the_bot(group):
     )
 
 
-def test_lark_group_wildcard_preserves_explicit_mention_exemptions():
+@pytest.mark.parametrize("groups", [("oc_group",), ("*",)])
+def test_lark_unmentioned_wildcard_stays_within_the_group_and_sender_allowlists(groups):
     settings = LarkSettings(
         app_id="app",
         bot_open_id="ou_bot",
         senders=("ou_member",),
-        groups=("*",),
-        unmentioned_groups=("*", "oc_exempt"),
+        groups=groups,
+        unmentioned_groups=("*",),
     )
-    assert allows_lark(settings, message(chat="oc_unlisted"))
-    assert not allows_lark(settings, message(chat="oc_unlisted", mentioned=False))
-    assert allows_lark(settings, message(chat="oc_exempt", mentioned=False))
-    assert not allows_lark(settings, message(chat="*", mentioned=False))
-    assert not allows_lark(settings, message(sender="ou_other", chat="oc_unlisted"))
+    assert allows_lark(settings, message(mentioned=False))
+    assert allows_lark(settings, message(chat="oc_unlisted", mentioned=False)) == (groups == ("*",))
+    for chat in ("*", ""):
+        assert not unmentioned_group_allowed(settings, chat)
+        assert not allows_lark(settings, message(chat=chat, mentioned=False))
+    assert not allows_lark(settings, message(sender="ou_other", mentioned=False))
+    assert not allows_lark(
+        settings.model_copy(update={"senders": ("*",)}), message(sender="ou_bot", mentioned=False)
+    )
+    assert not allows_lark(
+        settings.model_copy(update={"direct_messages": False}),
+        message(group=False, mentioned=False),
+    )
+
+
+def test_lark_groups_require_a_mention_by_default():
+    settings = LarkSettings(app_id="app", bot_open_id="ou_bot", senders=("*",), groups=("*",))
+    assert settings.unmentioned_groups == ()
+    assert allows_lark(settings, message())
+    assert not allows_lark(settings, message(mentioned=False))
 
 
 def test_lark_explicit_allowlists_still_require_both_sender_and_group():

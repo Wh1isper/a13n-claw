@@ -28,8 +28,8 @@ In the Feishu or Lark Open Platform developer console:
    - **Region / Domain**: Feishu (`https://open.feishu.cn`) or Lark (`https://open.larksuite.com`)
    - **Allowed senders**: list of permitted user `open_id` values, or `*` to allow all identifiable senders the app receives from (always excluding the bot itself). For an internal-only enterprise app, `*` follows your Feishu/Lark app availability scope; for externally shared apps, list explicit `open_id` values to restrict access.
    - **Direct messages**: enable or disable 1:1 chats with allowlisted senders
-   - **Allowed groups**: list of group `chat_id` values (`oc_...`) where the bot responds when `@mentioned`, or `*` to allow any group where the bot is added and `@mentioned`
-   - **Unmentioned groups** (optional): explicit `chat_id` list where the bot also receives messages without an `@mention` (`*` is rejected as a wildcard here)
+   - **Allowed groups**: list of group `chat_id` values (`oc_...`), or `*` to allow any group the bot has joined. Group messages require an `@mention` by default.
+   - **Unmentioned groups** (optional): enter allowed group IDs, or `*` to receive messages without an `@mention` in every allowed group. The sender and group allowlists still apply.
 3. Save the connector, reopen it, and select **Check saved connection** to confirm credentials authenticate cleanly.
 4. Add the bot to each allowed group in Feishu or Lark.
 

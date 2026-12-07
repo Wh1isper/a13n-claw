@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
@@ -691,6 +692,59 @@ test("GitHub polling form submits polling configuration without reply authorizat
     }),
   );
   expect(saved).not.toHaveProperty("reply_environment_id");
+  expect(saved.config).not.toHaveProperty("require_mention");
+  expect(saved.config).not.toHaveProperty("webhook_events");
+});
+
+test("GitHub webhook starts mention-only and saves selected events for explicit repositories", async () => {
+  let saved;
+  await mount(pagePath("connectors"), (path, init) => {
+    if (path === "/claws/alpha/connectors" && init?.method === "POST") {
+      saved = JSON.parse(init.body);
+      return response({ ...saved, id: "webhook" }, 201);
+    }
+    return defaultReply(path);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "New connector" }));
+  fireEvent.change(
+    screen.getByRole("combobox", { name: "GitHub intake mode" }),
+    {
+      target: { value: "webhook" },
+    },
+  );
+  const mention = screen.getByRole("checkbox", { name: "Require @mention" });
+  const events = within(screen.getByRole("group", { name: "Webhook events" }));
+  const repositories = screen.getByRole("textbox", {
+    name: "Allowed repositories (owner/repo)",
+  });
+  expect(mention.checked).toBe(true);
+  expect(
+    events.getAllByRole("checkbox").map((element) => element.checked),
+  ).toEqual([true, true, true, true, true]);
+  expect(repositories.required).toBe(false);
+  fireEvent.click(mention);
+  expect(mention.checked).toBe(false);
+  expect(repositories.required).toBe(true);
+  expect(repositories.validity.valueMissing).toBe(true);
+  for (const label of [
+    "Pull requests",
+    "Issue and PR comments",
+    "Pull request reviews",
+    "Review comments",
+  ]) {
+    fireEvent.click(events.getByText(label));
+  }
+  expect(events.getByRole("checkbox", { name: "Issues" }).disabled).toBe(true);
+  fireEvent.change(repositories, { target: { value: "owner/repo" } });
+  fireEvent.submit(screen.getByRole("textbox", { name: "Name" }).form);
+  await waitFor(() =>
+    expect(saved?.config).toMatchObject({
+      mode: "webhook",
+      channels: ["owner/repo"],
+      require_mention: false,
+      webhook_events: ["issues"],
+    }),
+  );
 });
 
 test("egress authorization uses the Environment captured when the editor opened", async () => {
@@ -780,7 +834,7 @@ test("Lark event label rows expose selectable names and preserve selected values
     screen.getByRole("textbox", {
       name: "Groups that do not require mentioning the bot (optional)",
     }),
-    { target: { value: "oc_quiet" } },
+    { target: { value: "*" } },
   );
   fireEvent.submit(screen.getByRole("textbox", { name: "Name" }).form);
   await waitFor(() =>
@@ -793,7 +847,7 @@ test("Lark event label rows expose selectable names and preserve selected values
   expect(saved.config).toMatchObject({
     senders: ["*"],
     groups: ["*"],
-    unmentioned_groups: ["oc_quiet"],
+    unmentioned_groups: ["*"],
   });
 });
 
