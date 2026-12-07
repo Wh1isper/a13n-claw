@@ -826,6 +826,10 @@ function ConnectorEditor({
                     "Allowed group IDs (optional)",
                     "允许的群组 ID（可选）",
                   )}
+                  description={copy(
+                    "Enter group IDs or use * to allow group events and messages that @mention the bot in any group it has joined.",
+                    "输入群聊 ID，或使用 * 接收机器人所在任意群聊的群事件和 @ 机器人的消息。",
+                  )}
                 >
                   <Textarea
                     name="groups"
@@ -879,6 +883,10 @@ function ConnectorEditor({
                     "Groups that do not require mentioning the bot (optional)",
                     "无需提及机器人的群组（可选）",
                   )}
+                  description={copy(
+                    "Enter specific allowed group IDs. This field does not support *.",
+                    "请填写具体的已允许群聊 ID。此处不支持 *。",
+                  )}
                 >
                   <Textarea
                     name="unmentioned"
@@ -896,15 +904,20 @@ function ConnectorEditor({
                   : copy("Allowed sender open IDs", "允许的发送人 Open ID")
               }
               description={
-                kind === "github" && githubMode !== "external"
+                kind !== "github"
                   ? copy(
-                      "Separate usernames with spaces or new lines; * allows any sender except the bot itself.",
-                      "用空格或换行分隔用户名；* 允许机器人自身以外的所有发送人。",
+                      "Use * for all senders the app can receive from, except the bot itself. For an internal-only app, this covers your Feishu or Lark organization. To restrict access, enter open IDs separated by spaces or new lines.",
+                      "* 允许所有能向应用发送消息的用户，机器人自身除外。对于仅限内部使用的应用，这适用于飞书或 Lark 组织内的成员。若需限制访问，请填写具体 Open ID，并用空格或换行分隔。",
                     )
-                  : copy(
-                      "Separate entries with spaces or new lines.",
-                      "用空格或换行分隔多个条目。",
-                    )
+                  : githubMode !== "external"
+                    ? copy(
+                        "Separate usernames with spaces or new lines; * allows any sender except the bot itself.",
+                        "用空格或换行分隔用户名；* 允许机器人自身以外的所有发送人。",
+                      )
+                    : copy(
+                        "Separate entries with spaces or new lines.",
+                        "用空格或换行分隔多个条目。",
+                      )
               }
             >
               <Textarea

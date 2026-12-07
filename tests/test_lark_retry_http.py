@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from a13n_service.infra.crypto import KeyRing
 from a13n_service.runs.tables import RunRow, ThreadRow
 from a13n_service.tenancy.tables import WorkspaceRow
@@ -18,16 +19,17 @@ from a13n_claw.service_app.feishu import LarkAdapter, LarkSettings
 from a13n_claw.service_app.models import Connector, LarkRetryCard
 
 
-def test_retry_card_reply_and_patch_use_lark_http_contract(monkeypatch):
-    asyncio.run(exercise_delivery(monkeypatch))
+@pytest.mark.parametrize("groups", [("chat",), ("*",)], ids=["explicit", "wildcard"])
+def test_retry_card_reply_and_patch_use_lark_http_contract(monkeypatch, groups):
+    asyncio.run(exercise_delivery(monkeypatch, groups))
 
 
-async def exercise_delivery(monkeypatch):
+async def exercise_delivery(monkeypatch, groups):
     keys = KeyRing(
         active_key_id="fixture",
         keys={"fixture": SecretStr(base64.b64encode(b"x" * 32).decode())},
     )
-    settings = LarkSettings(app_id="app", bot_open_id="bot", senders=("user",), groups=("chat",))
+    settings = LarkSettings(app_id="app", bot_open_id="bot", senders=("user",), groups=groups)
     token = "synthetic-card-token"
     card = SimpleNamespace(
         id="lrc_" + "a" * 32,

@@ -35,7 +35,15 @@ def test_extended_event_normalization_and_allowlists(kind, body, conversation):
     assert allows_lark_event(settings, event)
     assert not allows_lark_event(settings.model_copy(update={"senders": ("ou_other",)}), event)
     assert not allows_lark_event(settings.model_copy(update={"event_types": ()}), event)
-    if not conversation.startswith("drive/"):
+    wildcard = settings.model_copy(update={"senders": ("*",), "groups": ("*",)})
+    assert allows_lark_event(wildcard, event)
+    assert not allows_lark_event(wildcard, event.model_copy(update={"sender_id": "ou_bot"}))
+    if conversation.startswith("drive/"):
+        assert allows_lark_event(wildcard.model_copy(update={"groups": ()}), event)
+        assert not allows_lark_event(wildcard, event.model_copy(update={"chat_id": "oc_group"}))
+    else:
+        assert allows_lark_event(wildcard, event.model_copy(update={"chat_id": "oc_other"}))
+        assert not allows_lark_event(wildcard, event.model_copy(update={"chat_id": ""}))
         assert not allows_lark_event(settings.model_copy(update={"groups": ()}), event)
     with pytest.raises(ValueError, match="another application"):
         normalize_event(payload, connection="connector", app_id="different")

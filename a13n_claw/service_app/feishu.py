@@ -48,6 +48,16 @@ class LarkSettings(BaseModel):
     )
 
 
+def sender_allowed(settings: LarkSettings, sender_id: str) -> bool:
+    return sender_id not in ("", settings.bot_open_id) and (
+        "*" in settings.senders or sender_id in settings.senders
+    )
+
+
+def group_allowed(settings: LarkSettings, chat_id: str) -> bool:
+    return chat_id not in ("", "*") and ("*" in settings.groups or chat_id in settings.groups)
+
+
 class AttachmentRef(BaseModel):
     key: str
     name: str

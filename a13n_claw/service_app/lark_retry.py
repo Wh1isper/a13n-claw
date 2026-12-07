@@ -25,7 +25,7 @@ from a13n_service.tenancy.tables import WorkspaceRow
 from sqlalchemy import select
 
 from . import connectors, inbox, main_thread
-from .feishu import LarkAdapter, LarkSettings
+from .feishu import LarkAdapter, LarkSettings, group_allowed, sender_allowed
 from .models import APP_ID, Claw, Connector, Delivery, InboxItem, LarkRetryCard, claw_context
 
 logger = get_logger(__name__)
@@ -262,13 +262,12 @@ async def retry(
             or not connector.enabled
             or LarkSettings.model_validate(connector.config) != intake.settings
             or connectors.credential(runtime, intake.organization_id, connector) != intake.token
-            or open_id not in intake.settings.senders
-            or open_id == intake.settings.bot_open_id
+            or not sender_allowed(intake.settings, open_id)
             or card is None
             or card.claw_id != claw.id
             or card.connector_id != connector.id
             or card.chat_id != chat_id
-            or (card.is_group and chat_id not in intake.settings.groups)
+            or (card.is_group and not group_allowed(intake.settings, chat_id))
             or (not card.is_group and not intake.settings.direct_messages)
             or (card.card_message_id is not None and card.card_message_id != message_id)
         ):
@@ -400,7 +399,7 @@ async def deliver(runtime, workspace_id: str, claw_id: str, card_id: str) -> Non
         ):
             return
         settings = LarkSettings.model_validate(connector.config)
-        if (card.is_group and card.chat_id not in settings.groups) or (
+        if (card.is_group and not group_allowed(settings, card.chat_id)) or (
             not card.is_group and not settings.direct_messages
         ):
             return

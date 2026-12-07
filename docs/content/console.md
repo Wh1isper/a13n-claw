@@ -25,7 +25,11 @@ In **Deliveries**, search the delivery ID or preview, or filter by origin, admis
 
 ## Connectors
 
-Select **New connector** in the Claw’s **Connectors** tab to add GitHub or Lark. On Lark or Feishu, enable bot capability, enable the long connection, subscribe to `im.message.receive_v1`, grant bot send permissions, and publish the app version. Enter the App ID, App secret, bot open ID, region, and allowed senders and groups in Claw. Add the bot to each allowed group where it should respond.
+Select **New connector** in the Claw’s **Connectors** tab to add GitHub or Lark. On Lark or Feishu, enable bot capability, enable the long connection, subscribe to `im.message.receive_v1`, grant bot send permissions, and publish the app version. Enter the App ID, App secret, bot open ID, and region in Claw. Add the bot to the groups where it should respond.
+
+- **Allowed sender open IDs:** List specific open IDs, or enter `*` to allow anyone in your organization to use an internal-only app within its Lark or Feishu availability settings. Claw ignores the bot itself. For an externally shared app, use explicit open IDs if access must be limited to your organization: `*` accepts any identifiable sender the platform delivers.
+- **Allowed group IDs:** List specific chat IDs, or enter `*` to allow group events and messages that @mention the bot in any group it has joined.
+- **Groups that do not require mentioning the bot:** List specific allowed chat IDs. This field does not support `*`.
 
 Save the connector, reopen it, and select **Check saved connection** to verify authentication. For Lark, **Listener** reports the observed long-connection state or a conflict with another connector using the same App ID; **Last received** records the last eligible event. Test intake with an allowlisted message and inspect its delivery and Main Run. The credential check does not send anything. To rotate the credential, enter a replacement; a blank field preserves the saved value. Use **Remove credential** to clear it or **Delete connector** to stop its intake. Select **Use for Project egress** to authorize this connector's credential for CLI-backed Project Sessions. A failed Main Run associated with a Lark message can produce a failure card; an allowed sender can use it to submit one retry while that Run remains the latest failed Main Run. For GitHub, see [GitHub intake](./github.md).
 
