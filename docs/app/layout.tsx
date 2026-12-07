@@ -7,8 +7,9 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://a13n-claw.wh1isper.top"),
   title: { default: "a13n Claw", template: "%s · a13n Claw" },
   description:
-    "A Harness-based local-first agent runtime with durable conversations and a self-hosted Console.",
+    "Always-on assistant App for A13n Service. Connect Feishu/Lark, GitHub, and schedules to a persistent Main Thread with shared sandboxes, memory, and async workers.",
 };
+
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>

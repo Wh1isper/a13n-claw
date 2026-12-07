@@ -1,7 +1,7 @@
 [project]
 name = "a13n-claw"
 version = "0.0.0"
-description = "Persistent Inbox and managed workers for A13n Service"
+description = "Always-on assistant App for A13n Service with a durable Inbox, connectors, schedules, and managed workers"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]

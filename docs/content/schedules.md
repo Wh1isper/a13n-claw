@@ -1,14 +1,38 @@
 ---
 title: Schedules and heartbeat
-description: Choose Main Inbox or a fresh Service Thread for scheduled work.
+description: Run recurring or one-time automation in Main Inbox or isolated Fresh Threads, plus idle heartbeat checks.
 ---
 
-A schedule is recurring (cron and time zone) or one-time. **Main Inbox** creates a durable occurrence and admits its prompt as an Inbox item. Main reads it and handles it on its persistent Thread. Claw records retention, lateness, overlaps and the state of the associated processing Run. Edit the prompt or timing in Console, including the lateness allowance. Deleting a Main schedule stops future occurrences without removing accepted Inbox items or recorded occurrences.
+Claw supports three automation mechanisms: **Main Inbox schedules**, **Fresh Thread schedules**, and an optional **idle heartbeat**. Manage schedules from the Claw's **Schedules** tab, through the HTTP API, or directly from Main using the `claw_schedule*` tools.
 
-A **fresh Thread** runs self-contained scheduled work in the Project Environment and shares the Project Memory Space. Main can create one with `claw_schedule` by choosing the `fresh` target; scheduled Threads report back through the Inbox. Claw owns the schedule and occurrence history. Open the schedule in Claw to inspect each occurrence and its exact Thread and Run.
+## Main Inbox vs. Fresh Thread
 
-Fresh Threads use the current Project Environment and optional Browser at each firing. You can change these bindings without deleting schedules; existing Runs retain their captured resources.
+| Target           | Execution context                                                         | Shared resources                                                                 | How results surface                                                     | Best for                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Main Inbox**   | Admits a prompt into Claw Inbox; Main handles it on its persistent Thread | Main's conversation history, Project Environment, Memory Space, optional Browser | Main acts directly or replies on platforms                              | Brief reminders, lightweight status checks tied to ongoing context                                       |
+| **Fresh Thread** | Starts a new, independent Service Thread per firing                       | Current Project Environment, Memory Space, optional Browser                      | Calls `claw_report` to deliver summaries or questions into Main's Inbox | Heavy recurring jobs, daily audits, web scrapes, and reports that stay isolated from Main's chat history |
 
-Select **Trigger now** to test either target. An accepted Main occurrence wakes Main after the transaction commits; a fresh occurrence starts a new Thread. Reuse an idempotency key only for the same effective schedule definition. This pre-release schema requires a clean installation.
+## Create and manage schedules
 
-The heartbeat runs only when Main is idle. Its interval is independent of schedules. When no follow-up is needed, Main can finish quietly and retain an inspectable successful Run.
+Each schedule defines:
+
+- **Name & Prompt:** Descriptive title and the instructions delivered when the schedule fires.
+- **Target:** `main` (Main Inbox) or `fresh` (isolated Thread per occurrence).
+- **Rule:** Either a recurring 5-field **cron** expression with an IANA time zone (for example, `0 9 * * 1-5` in `Asia/Shanghai` or `UTC`) or a **one-time** timestamp.
+- **Lateness allowance (`lateness_seconds`):** Window (`60`–`86400` seconds, default `300`) during which a delayed occurrence is still admitted after downtime.
+
+From the **Schedules** tab in Console, you can edit prompts, timings, targets, and lateness windows, pause or resume rules, delete rules (stopping future occurrences while preserving past history), or select **Trigger now** to run an immediate test occurrence without shifting the regular cadence.
+
+Open any schedule row to inspect its occurrence history—including scheduled time, admission status, lateness, and direct links to the exact native **Thread** and **Run**.
+
+### Resource binding behavior
+
+- **Fresh Threads** resolve the Claw's current Project Environment and optional Browser at each firing, so rebinding Project resources applies automatically to later occurrences while earlier Runs retain their original captures.
+- **Fresh Threads** share the Project Environment and Memory Space, and report back to Main via `claw_report`. Connector egress credentials belong to Main and shared Worker Sessions.
+- **Idempotency:** When creating or triggering schedules through the HTTP API, send an `Idempotency-Key` header and reuse a key only for the exact same request payload.
+
+## Idle heartbeat
+
+The **heartbeat** wakes Main periodically while Main is idle (configured in seconds under **Settings → Inbox & Heartbeat**; set `0` to disable). Its timer runs independently from schedules.
+
+When Main wakes on a heartbeat and finds no unread work or follow-ups due, it calls `finish_silently` to end the Run cleanly while leaving an inspectable Run record in Console.

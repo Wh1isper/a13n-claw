@@ -1,16 +1,34 @@
 ---
 title: Operations
-description: Inspect delivery state, configure access, and preserve Project resources.
+description: Run a13n Claw reliably in production—security boundaries, diagnostics, backups, and A13n Service upgrades.
 ---
 
-## Access and secrets
+Claw runs inside A13n Service processes and stores its state in Service's PostgreSQL database (`AppDatabase`), inheriting Service's role topology (`all`, `control`, `worker`), health endpoints (`/healthz`, `/readyz`), and checkpoint recovery.
 
-Use the dedicated Workspace Claw service account with the `builder` role; its `write` grant is available to Claw Runs through authorized Service operations. Save built-in connector credentials in Claw. Configure accounts for any other tools separately inside the Project Environment. A Project shares working files, Memory Space and optionally a Browser across Main and its workers. Review grants before using an existing resource.
+## Access boundaries and secrets
 
-## Diagnostics and retention
+- **Service account scope:** Assign each Claw a dedicated workspace service account with the `builder` role. Main, Workers, and Fresh Schedules run with that account's permissions, so grant only the native Service connections the Claw needs under **Connection access**.
+- **Encrypted credentials:** Store Feishu/Lark and GitHub secrets in Claw connectors with Service credential encryption enabled (`A13N_ENCRYPTION__KEY_FILE` or a shared key ring across Control and Worker hosts). Keep tool accounts for third-party CLIs scoped to the Project Environment.
+- **Shared Project state:** Main and its workers share files in the bound Environment and records in the Claw's Memory Space. Review existing grants and workspace files before binding a pre-existing Environment to a new Claw.
 
-Use [Console](./console.md) to inspect connector intake, Inbox status, and exact Runs. An accepted arrival, a read Inbox item, a finished Run, and a platform reply are separate observations. For an uncertain external reply, inspect platform history before retrying.
+## Diagnostics and observability
+
+Use [Console](./console.md) to trace any issue from arrival to execution:
+
+1. **Connector health:** Check **Connectors** for Lark listener state (or App ID conflicts), GitHub polling timestamps, and **Check saved connection** diagnostics.
+2. **Delivery and Inbox state:** Check **Deliveries** to verify whether an event was accepted, deduplicated, or rejected, and whether its Inbox item is `unread`, `read`, or `expired`.
+3. **Execution and traces:** Follow the delivery, worker, or schedule occurrence link directly to the native **Thread**, **Run**, and **Trace** view.
+4. **Platform reply verification:** Arrival, Inbox read, Run completion, and outbound platform messages are distinct steps. When an outbound CLI reply encounters a network error, inspect the Feishu/Lark chat or GitHub issue before retrying to avoid duplicate messages.
 
 ## Backup and restore
 
-Back up the AppDatabase with the corresponding Service PostgreSQL state. Preserve the associated Environment files, Browser state, and credentials according to the owning provider's procedures. After restoring, verify resource references and connector identities before reconnecting.
+1. **Database:** Back up PostgreSQL (including Service tables and Claw's `app__a13n_claw_*` tables) together with the Service encryption key stored outside the database.
+2. **Project state:** Preserve Environment volumes, Git repositories, and Browser profiles according to your Environment and Browser provider procedures.
+3. **Post-restore verification:** Confirm Environment and Browser references resolve cleanly in **Settings**, run **Check saved connection** on each connector, and confirm no duplicate deployment shares the same Feishu/Lark App ID before re-enabling connectors.
+
+## Upgrading A13n Service and Claw
+
+Claw and A13n Service share a minor compatibility line (for example, Claw `0.12.x` runs on Service `0.12.x`).
+
+- Always upgrade the container image (or wheel pair) to matching minor versions; Service applies Claw's AppDatabase migrations automatically on `all` or `control` startup.
+- **Upgrading to Service 0.12:** Service 0.12 removed the built-in Runloop provider. Before upgrading a Runloop-backed Claw, export any needed workspace files from the old Environment, provision a replacement Environment on a supported provider (such as Docker), and update the Claw's Project binding and Environment templates.
