@@ -14,6 +14,7 @@ from a13n_service.migrations.scratch import scratch_database
 from a13n_service.settings import Database, Settings
 from a13n_service.tenancy.tables import OrganizationRow, WorkspaceRow
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from a13n_claw.service_app import connectors, main_thread
 from a13n_claw.service_app.github_poll import GitHubSettings
@@ -27,9 +28,10 @@ def payload(event):
         "number": 3,
         "body": "hello @Bot",
         "title": "Title",
+        "html_url": "https://github.example/Owner/Repo/issues/3",
         "user": {"login": "Alice"},
     }
-    base = {"repository": {"full_name": "Owner/Repo"}}
+    base = {"repository": {"full_name": "Owner/Repo"}, "sender": {"login": "Alice"}}
     if event == "issue_comment":
         return base | {"action": "created", "comment": obj, "issue": {"number": 3}}
     if event == "pull_request_review_comment":
@@ -99,6 +101,120 @@ def test_normalize(event):
     assert normalize(event, no_mention, settings) is None
     no_mention["action"] = "unsupported"
     assert normalize(event, no_mention, settings) is None
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"mode": "external", "principal_id": "account"},
+        {"mode": "polling"},
+        {"channels": ()},
+    ],
+)
+def test_unmentioned_webhooks_require_webhook_mode_and_repositories(overrides):
+    settings = {
+        "mode": "webhook",
+        "bot_login": "bot",
+        "channels": ("owner/repo",),
+        "senders": ("alice",),
+        "require_mention": False,
+    }
+    with pytest.raises(
+        ValidationError, match="requires webhook mode and an explicit repository list"
+    ):
+        GitHubSettings.model_validate(settings | overrides)
+    with pytest.raises(ValidationError, match="requires a bot login"):
+        GitHubSettings.model_validate(settings | {"bot_login": None})
+
+
+def test_webhook_event_configuration_is_nonempty_and_preserves_first_occurrence():
+    config = {"mode": "webhook", "bot_login": "bot", "senders": ["alice"]}
+    for events in ([], ["push"]):
+        with pytest.raises(ValidationError, match="webhook_events"):
+            GitHubSettings.model_validate(config | {"webhook_events": events})
+    settings = GitHubSettings.model_validate(
+        config | {"webhook_events": ["pull_request", "issues", "pull_request"]}
+    )
+    assert settings.webhook_events == ("pull_request", "issues")
+
+
+@pytest.mark.parametrize(
+    ("event", "obj", "identity", "content"),
+    [
+        ("issues", "issue", "issue", "Title"),
+        ("pull_request", "pull_request", "pull_request", "Title"),
+        ("pull_request_review", "review", "pr_review", "Pull request review submitted"),
+    ],
+)
+def test_unmentioned_webhooks_accept_null_bodies(event, obj, identity, content):
+    settings = GitHubSettings(
+        mode="webhook",
+        bot_login="bot",
+        channels=("owner/repo",),
+        senders=("*",),
+        require_mention=False,
+    )
+    received = payload(event)
+    received[obj]["body"] = None
+    result = normalize(event, received, settings)
+    assert result is not None
+    assert result[0] == f"webhook:{identity}:17"
+    assert result[1].content == content
+    assert normalize(event, received, settings.model_copy(update={"require_mention": True})) is None
+
+    for repo in ("owner/repo-other", "other/repo", "owner/rep"):
+        assert normalize(event, received | {"repository": {"full_name": repo}}, settings) is None
+    assert (
+        normalize(event, received, settings.model_copy(update={"channels": ("owner/*", "*")}))
+        is None
+    )
+    received[obj]["user"] = {"login": "Bot"}
+    assert normalize(event, received, settings) is None
+
+
+def test_draft_webhook_waits_for_ready_when_mentions_are_optional():
+    settings = GitHubSettings(
+        mode="webhook",
+        bot_login="bot",
+        channels=("owner/repo",),
+        senders=("*",),
+        require_mention=False,
+    )
+    received = payload("pull_request")
+    received["pull_request"]["draft"] = True
+    assert normalize("pull_request", received, settings) is None
+    strict = settings.model_copy(update={"require_mention": True})
+    assert normalize("pull_request", received, strict)[0] == "webhook:pull_request:17"
+    received["action"] = "ready_for_review"
+    received["pull_request"].update(draft=False, body=None)
+    key, message = normalize("pull_request", received, settings)
+    assert key == "webhook:pull_request_ready:17"
+    assert message.source["github_action"] == "ready_for_review"
+    assert normalize("pull_request", received, strict) is None
+    received["sender"]["login"] = "BOT"
+    assert normalize("pull_request", received, settings) is None
+
+
+def test_webhook_filters_event_families_and_preserves_valid_subject_links():
+    settings = GitHubSettings(
+        mode="webhook", bot_login="bot", senders=("alice",), webhook_events=("issues",)
+    )
+    assert normalize("issue_comment", payload("issue_comment"), settings) is None
+    received = payload("issues")
+    assert normalize("issues", received, settings)[1].source == {
+        "github_action": "opened",
+        "html_url": "https://github.example/Owner/Repo/issues/3",
+    }
+    for invalid in (
+        None,
+        5,
+        "http://github.example/i",
+        "https:///i",
+        "https://[",
+        "https://github.example/a b",
+    ):
+        received["issue"]["html_url"] = invalid
+        assert normalize("issues", received, settings)[1].source == {"github_action": "opened"}
 
 
 def test_native_webhook(monkeypatch, tmp_path):
@@ -239,6 +355,9 @@ def test_native_webhook(monkeypatch, tmp_path):
 
                 source = client.portal.call(item_source)
                 assert source["github_event"] == event
+                assert source["github_action"] == payload(event)["action"]
+                if event in ("issues", "pull_request"):
+                    assert source["html_url"] == "https://github.example/Owner/Repo/issues/3"
                 assert source["comment_kind"] == (
                     "issue"
                     if event == "issue_comment"
@@ -246,6 +365,18 @@ def test_native_webhook(monkeypatch, tmp_path):
                     if event == "pull_request_review_comment"
                     else None
                 )
+                if event == "issues":
+                    # Redelivery of an archived payload admitted before this metadata was stored.
+                    async def drop_new_metadata(item_id=accepted_id):
+                        async with transaction(client.app.state.runtime.storage) as session:
+                            item = await session.get_one(InboxItem, item_id)
+                            item.source = {
+                                k: v
+                                for k, v in item.source.items()
+                                if k not in {"github_action", "html_url"}
+                            }
+
+                    client.portal.call(drop_new_metadata)
                 duplicate = send(event, payload(event), delivery="two")
                 assert duplicate.status_code == 200 and duplicate.json()["status"] == "duplicate", (
                     duplicate.text
@@ -298,6 +429,31 @@ def test_native_webhook(monkeypatch, tmp_path):
             body["webhook_secret"] = None
             assert client.put(f"{path}/{row['id']}", json=body).status_code == 400
 
+            body.pop("webhook_secret")
+            body["config"].update(require_mention=False, webhook_events=["pull_request"])
+            assert client.put(f"{path}/{row['id']}", json=body).status_code == 400
+            body["config"]["channels"] = ["owner/repo"]
+            updated = client.put(f"{path}/{row['id']}", json=body)
+            assert updated.status_code == 200, updated.text
+            assert send("issues", payload("issues")).json() == {"status": "ignored"}
+            pr = payload("pull_request")
+            pr["pull_request"].update(id=19, draft=True, body=None)
+            assert send("pull_request", pr).json() == {"status": "ignored"}
+            pr["action"] = "ready_for_review"
+            pr["pull_request"].update(
+                draft=False, html_url="https://github.example/Owner/Repo/pull/3"
+            )
+            assert send(
+                "pull_request", pr | {"repository": {"full_name": "other/repo"}}
+            ).json() == {"status": "ignored"}
+            ready = send("pull_request", pr)
+            assert ready.status_code == 201, ready.text
+            source = client.portal.call(item_source, ready.json()["item_id"])
+            assert source["event_id"] == "webhook:pull_request_ready:19"
+            assert source["github_action"] == "ready_for_review"
+            assert source["html_url"] == "https://github.example/Owner/Repo/pull/3"
+            assert send("pull_request", pr, delivery="two").json()["status"] == "duplicate"
+
 
 def test_eyes_uses_configured_api_url(monkeypatch):
     import asyncio
@@ -329,6 +485,8 @@ def test_eyes_uses_configured_api_url(monkeypatch):
         github_issue_number=3,
         github_comment_id=17,
     )
+    asyncio.run(connectors.github_eyes("con", message, None, "https://github.example/api"))
+    assert calls == []
     asyncio.run(connectors.github_eyes("con", message, "token", "https://github.example/api"))
     assert calls[0][0] == "https://github.example/api/repos/owner/repo/issues/comments/17/reactions"
     assert calls[0][1]["json"] == {"content": "eyes"}

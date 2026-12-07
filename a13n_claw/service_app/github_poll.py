@@ -13,6 +13,10 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+WebhookEvent = Literal[
+    "issues", "pull_request", "issue_comment", "pull_request_review", "pull_request_review_comment"
+]
+
 
 class GitHubSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -27,6 +31,22 @@ class GitHubSettings(BaseModel):
     max_source_notification_delay_seconds: int = Field(default=86400, ge=0, le=2592000)
     initial_lookback_seconds: int = Field(default=3600, ge=0, le=2592000)
     mark_read: bool = False
+    require_mention: bool = True
+    webhook_events: tuple[WebhookEvent, ...] = Field(
+        default=(
+            "issues",
+            "pull_request",
+            "issue_comment",
+            "pull_request_review",
+            "pull_request_review_comment",
+        ),
+        min_length=1,
+    )
+
+    @field_validator("webhook_events")
+    @classmethod
+    def unique_webhook_events(cls, value: tuple[WebhookEvent, ...]) -> tuple[WebhookEvent, ...]:
+        return tuple(dict.fromkeys(value))
 
     @field_validator("bot_login", mode="before")
     @classmethod
@@ -53,7 +73,11 @@ class GitHubSettings(BaseModel):
         return value.rstrip("/")
 
     @model_validator(mode="after")
-    def external_identity(self) -> GitHubSettings:
+    def validate_intake(self) -> GitHubSettings:
+        if not self.require_mention and (self.mode != "webhook" or not self.channels):
+            raise ValueError(
+                "Disabling mentions requires webhook mode and an explicit repository list"
+            )
         if self.mode == "external" and (not self.principal_id or not self.channels):
             raise ValueError("External intake requires a service account and repositories")
         if self.mode == "webhook" and not self.bot_login:

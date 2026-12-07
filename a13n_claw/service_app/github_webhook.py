@@ -14,10 +14,11 @@ from a13n_service.tenancy.app_plugins import app_webhook_router
 from a13n_service.tenancy.tables import WorkspaceRow
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from pydantic import JsonValue
 from sqlalchemy import select
 
 from . import connectors, inbox, main_thread
-from .github_poll import GitHubSettings, allowed_sender, explicitly_mentions
+from .github_poll import GitHubSettings, allowed_sender, explicitly_mentions, origin
 from .models import APP_ID, Claw, Connector
 
 router = app_webhook_router(APP_ID)
@@ -27,6 +28,8 @@ def normalize(
     event: str, payload: dict, settings: GitHubSettings
 ) -> tuple[str, connectors.ExternalMessage] | None:
     action = payload.get("action")
+    if event not in settings.webhook_events or not isinstance(action, str):
+        return None
     pairs = {
         ("issue_comment", "created"): ("comment", "issue", "issue_comment"),
         ("pull_request_review_comment", "created"): (
@@ -36,10 +39,13 @@ def normalize(
         ),
         ("issues", "opened"): ("issue", "issue", "issue"),
         ("pull_request", "opened"): ("pull_request", "pull_request", "pull_request"),
+        ("pull_request", "ready_for_review"): (
+            "pull_request",
+            "pull_request",
+            "pull_request_ready",
+        ),
         ("pull_request_review", "submitted"): ("review", "pull_request", "pr_review"),
     }
-    if not isinstance(action, str):
-        return None
     pair = pairs.get((event, action))
     if pair is None:
         return None
@@ -51,6 +57,8 @@ def normalize(
     user = obj.get("user")
     sender = user.get("login") if isinstance(user, dict) else None
     channel, body = repo.get("full_name"), obj.get("body")
+    if body is None and event in ("issues", "pull_request", "pull_request_review"):
+        body = ""
     number, identity = subject.get("number"), obj.get("id")
     if not (
         isinstance(channel, str)
@@ -66,10 +74,26 @@ def normalize(
         and identity > 0
     ):
         return None
+    owner, separator, repo_name = channel.partition("/")
+    if not (owner and separator and repo_name and "/" not in repo_name):
+        return None
     if settings.channels and channel.casefold() not in {v.casefold() for v in settings.channels}:
         return None
     bot = settings.bot_login or ""
-    if not allowed_sender(settings, sender, bot) or not explicitly_mentions(body, bot):
+    if not allowed_sender(settings, sender, bot):
+        return None
+    if action == "ready_for_review" and "sender" in payload:
+        actor = payload["sender"]
+        actor_login = actor.get("login") if isinstance(actor, dict) else None
+        if not isinstance(actor_login, str) or not allowed_sender(settings, actor_login, bot):
+            return None
+    if settings.require_mention and not explicitly_mentions(body, bot):
+        return None
+    if (
+        not settings.require_mention
+        and (event, action) == ("pull_request", "opened")
+        and obj.get("draft") is True
+    ):
         return None
     content = body
     if event in ("issues", "pull_request"):
@@ -77,12 +101,23 @@ def normalize(
         if not isinstance(title, str):
             return None
         content = f"{title}\n\n{body}".strip()
+    elif event == "pull_request_review" and not body:
+        content = "Pull request review submitted"
+    if not content:
+        return None
+    source: dict[str, JsonValue] = {"github_action": action}
+    html_url = subject.get("html_url")
+    if isinstance(html_url, str) and not any(c.isspace() for c in html_url):
+        with suppress(ValueError):
+            origin(html_url)
+            source["html_url"] = html_url
     key = f"webhook:{pair[2]}:{identity}"
     message = connectors.ExternalMessage(
         event_id=key,
         channel=channel,
         sender=sender,
         content=content[:65536],
+        source=source,
         github_issue_number=number,
         github_comment_id=identity
         if event in ("issue_comment", "pull_request_review_comment")
@@ -146,10 +181,8 @@ async def github_webhook(connector_id: str, request: Request, runtime: CurrentRu
         raise ServiceError("invalid_argument", "Webhook event and JSON object are required")
     if event == "ping":
         return JSONResponse({"status": "pong"})
-    normalized = normalize(event, payload, settings)
-    if normalized is None:
+    if normalize(event, payload, settings) is None:
         return JSONResponse({"status": "ignored"})
-    key, message = normalized
     async with transaction(runtime.storage) as session:
         if not await connectors.intake_enabled(session, workspace_id, lock=True):
             raise missing
@@ -189,6 +222,7 @@ async def github_webhook(connector_id: str, request: Request, runtime: CurrentRu
             "comment_id": message.github_comment_id,
             "comment_kind": message.github_comment_kind if message.github_comment_id else None,
             "delivery_id": request.headers.get("X-GitHub-Delivery"),
+            **message.source,
         }
         result = await inbox.admit(
             session,
@@ -200,7 +234,8 @@ async def github_webhook(connector_id: str, request: Request, runtime: CurrentRu
                 source,
                 message.content,
                 message.content[:200],
-                volatile_source_fields=("delivery_id",),
+                # Existing items predate the action and link metadata.
+                volatile_source_fields=("delivery_id", "github_action", "html_url"),
             ),
         )
     if result.status == "full":

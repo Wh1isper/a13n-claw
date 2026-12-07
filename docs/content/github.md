@@ -33,17 +33,14 @@ Custom GitHub Enterprise API URLs must use HTTPS; pagination and subject links s
 Use **GitHub webhook** for immediate push delivery:
 
 1. In **Connectors → New connector**, choose **GitHub → GitHub webhook**.
-2. Enter the **Bot login**, **Allowed senders** (`*` permits any sender except the bot), a **Webhook secret**, and optional **Repositories** (`owner/repository` list, or empty for all).
-3. Optionally save a GitHub token to enable best-effort eyes reactions on accepted comments.
-4. Save the connector and copy its generated **Webhook URL**.
-5. In GitHub repository or organization settings, add a webhook pointing to that URL with `application/json` content type and the same secret, subscribing to:
-   - Issue comments
-   - Pull request review comments
-   - Issues
-   - Pull requests
-   - Pull request reviews
+2. Enter the **Bot login**, **Allowed GitHub usernames** (`*` permits any sender except the bot), and a **Webhook secret**.
+3. Leave **Require @mention** enabled for mention-only intake, or turn it off and enter at least one **Allowed repository** in `owner/repository` form. An empty repository list accepts any repository only while mentions are required.
+4. Under **Webhook events**, select the event types to receive: issues, pull requests, issue and PR comments, pull request reviews, and review comments. All five are selected by default.
+5. Save the connector and copy its **Webhook URL**. In GitHub repository or organization settings, add a webhook with that URL, the same secret, `application/json` content type, and the same event subscriptions.
 
-Claw accepts supported events that explicitly `@mention` the bot login, matches repository and sender names case-insensitively, and deduplicates GitHub redeliveries by source event.
+With mentions optional, Claw can accept new issues and pull requests with an empty body. Draft pull requests wait until GitHub sends `ready_for_review`. To revoke access in this mode, remove the repository from the allowlist; to stop the last repository, disable or delete the connector.
+
+Repository and sender allowlists match case-insensitively. Optionally save a GitHub token for best-effort eyes reactions on supported events.
 
 ## External events
 

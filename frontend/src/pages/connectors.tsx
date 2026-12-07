@@ -228,6 +228,14 @@ export function ConnectorRoute({ claw, id }: { claw: Claw; id: string }) {
   return <ConnectorEditor claw={claw} row={query.data} close={close} />;
 }
 
+const defaultWebhookEvents = [
+  "issues",
+  "pull_request",
+  "issue_comment",
+  "pull_request_review",
+  "pull_request_review_comment",
+];
+
 function ConnectorEditor({
   claw,
   row,
@@ -250,6 +258,13 @@ function ConnectorEditor({
     String(config?.mode ?? "external"),
   );
   const [markRead, setMarkRead] = React.useState(config?.mark_read === true);
+  const [requireMention, setRequireMention] = React.useState(
+    config?.require_mention !== false,
+  );
+  const savedWebhookEvents = Array.isArray(config?.webhook_events)
+    ? (config.webhook_events as string[])
+    : defaultWebhookEvents;
+  const [webhookEvents, setWebhookEvents] = React.useState(savedWebhookEvents);
   const [account, setAccount] = React.useState(
     String(config?.principal_id ?? ""),
   );
@@ -280,6 +295,8 @@ function ConnectorEditor({
     setKind(row?.kind ?? "github");
     setGithubMode(String(config?.mode ?? "external"));
     setMarkRead(config?.mark_read === true);
+    setRequireMention(config?.require_mention !== false);
+    setWebhookEvents(savedWebhookEvents);
     setAccount(String(config?.principal_id ?? ""));
     setDomain(String(config?.domain ?? "https://open.feishu.cn"));
     setDirect(config?.direct_messages !== false);
@@ -503,6 +520,10 @@ function ConnectorEditor({
                         field(form, "max_delay") || 86400,
                       ),
                       mark_read: markRead,
+                      ...(githubMode === "webhook" && {
+                        require_mention: requireMention,
+                        webhook_events: webhookEvents,
+                      }),
                     }
                   : {
                       app_id: field(form, "app"),
@@ -685,11 +706,86 @@ function ConnectorEditor({
                   <Textarea
                     name="channels"
                     rows={3}
-                    required={githubMode === "external"}
+                    required={
+                      githubMode === "external" ||
+                      (githubMode === "webhook" && !requireMention)
+                    }
                     readOnly={!allowed}
                     defaultValue={list(config, "channels")}
                   />
                 </FormField>
+                {githubMode === "webhook" && (
+                  <>
+                    <FormField
+                      label={copy("Require @mention", "要求 @ 机器人")}
+                      description={copy(
+                        "Turn off to accept selected events without an @mention. Add at least one allowed repository to use this option.",
+                        "关闭后，所选事件无需 @ 机器人即可接收。使用此选项时，请至少填写一个允许的仓库。",
+                      )}
+                    >
+                      <Checkbox
+                        checked={requireMention}
+                        disabled={!allowed}
+                        onCheckedChange={(checked) => {
+                          setRequireMention(checked);
+                          setDirty(true);
+                        }}
+                      />
+                    </FormField>
+                    <fieldset className={styles.eventField}>
+                      <legend>{copy("Webhook events", "Webhook 事件")}</legend>
+                      <p className={styles.eventDescription}>
+                        {copy(
+                          "Select at least one event type and subscribe to it in GitHub as well.",
+                          "请至少选择一种事件类型，并在 GitHub 中订阅所选事件。",
+                        )}
+                      </p>
+                      <div className={styles.eventOptions}>
+                        {[
+                          ["issues", copy("Issues", "议题")],
+                          ["pull_request", copy("Pull requests", "拉取请求")],
+                          [
+                            "issue_comment",
+                            copy("Issue and PR comments", "议题和拉取请求评论"),
+                          ],
+                          [
+                            "pull_request_review",
+                            copy("Pull request reviews", "拉取请求审查"),
+                          ],
+                          [
+                            "pull_request_review_comment",
+                            copy("Review comments", "审查评论"),
+                          ],
+                        ].map(([value, label]) => {
+                          const checked = webhookEvents.includes(value);
+                          return (
+                            <label key={value} className={styles.eventOption}>
+                              <Checkbox
+                                aria-labelledby={`event-label-${value}`}
+                                checked={checked}
+                                disabled={
+                                  !allowed ||
+                                  (checked && webhookEvents.length === 1)
+                                }
+                                onCheckedChange={(selected) => {
+                                  setWebhookEvents((current) =>
+                                    selected
+                                      ? [...current, value]
+                                      : current.filter(
+                                          (event) => event !== value,
+                                        ),
+                                  );
+                                  setDirty(true);
+                                }}
+                              />
+                              <span id={`event-label-${value}`}>{label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  </>
+                )}
                 {(githubMode === "polling" || githubMode === "webhook") && (
                   <FormField label={copy("GitHub API URL", "GitHub API 地址")}>
                     <Input
@@ -884,8 +980,8 @@ function ConnectorEditor({
                     "无需提及机器人的群组（可选）",
                   )}
                   description={copy(
-                    "Enter specific allowed group IDs. This field does not support *.",
-                    "请填写具体的已允许群聊 ID。此处不支持 *。",
+                    "Enter allowed group IDs, or use * to accept messages without an @mention in any allowed group.",
+                    "填写已允许的群聊 ID，或使用 * 接收所有已允许群聊中未 @ 机器人的消息。",
                   )}
                 >
                   <Textarea

@@ -58,6 +58,12 @@ def group_allowed(settings: LarkSettings, chat_id: str) -> bool:
     return chat_id not in ("", "*") and ("*" in settings.groups or chat_id in settings.groups)
 
 
+def unmentioned_group_allowed(settings: LarkSettings, chat_id: str) -> bool:
+    return chat_id not in ("", "*") and (
+        "*" in settings.unmentioned_groups or chat_id in settings.unmentioned_groups
+    )
+
+
 class AttachmentRef(BaseModel):
     key: str
     name: str
