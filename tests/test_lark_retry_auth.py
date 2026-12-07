@@ -18,17 +18,21 @@ from a13n_claw.service_app.feishu import LarkSettings
 from a13n_claw.service_app.models import Connector, LarkRetryCard
 
 
-def test_retry_checks_current_authority_and_submits_once(monkeypatch):
-    asyncio.run(exercise_retry(monkeypatch))
+@pytest.mark.parametrize("wildcard", [False, True], ids=["explicit", "wildcard"])
+def test_retry_checks_current_authority_and_submits_once(monkeypatch, wildcard):
+    asyncio.run(exercise_retry(monkeypatch, wildcard=wildcard))
 
 
-async def exercise_retry(monkeypatch):
+async def exercise_retry(monkeypatch, *, wildcard):
     keys = KeyRing(
         active_key_id="fixture",
         keys={"fixture": SecretStr(base64.b64encode(b"x" * 32).decode())},
     )
     settings = LarkSettings(
-        app_id="app", bot_open_id="bot", senders=("allowed",), groups=("group",)
+        app_id="app",
+        bot_open_id="bot",
+        senders=("*",) if wildcard else ("allowed",),
+        groups=("*",) if wildcard else ("group",),
     )
     intake = connectors.Intake("org", "workspace", "claw", "connector", settings, "credential")
     token = "random-token"
@@ -116,10 +120,17 @@ async def exercise_retry(monkeypatch):
     monkeypatch.setattr(connectors, "credential", lambda *_args: "credential")
     runtime = SimpleNamespace(storage=None, keys=keys)
 
-    async def click(user="allowed", chat="group", message="message", secret=token):
+    async def click(
+        user="other-member" if wildcard else "allowed",
+        chat="group",
+        message="message",
+        secret=token,
+    ):
         return await lark_retry.retry(runtime, intake, "card", secret, user, chat, message)
 
-    assert not await click(user="outsider")
+    assert not await click(user="bot")
+    if not wildcard:
+        assert not await click(user="other-member")
     assert not await click(chat="other")
     assert not await click(message="other")
     assert not await click(secret="wrong")

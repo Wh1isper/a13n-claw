@@ -24,7 +24,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import inbox, main_thread
-from .feishu import InboundEvent, InboundMessage, LarkAdapter, LarkSettings, reply_key
+from .feishu import (
+    InboundEvent,
+    InboundMessage,
+    LarkAdapter,
+    LarkSettings,
+    group_allowed,
+    reply_key,
+    sender_allowed,
+)
 from .github_poll import GitHubSettings
 from .models import APP_ID, Connector
 
@@ -247,14 +255,13 @@ async def github_eyes(
 
 
 def allows_lark(settings: LarkSettings, message: InboundMessage) -> bool:
-    if (
-        "im.message.receive_v1" not in settings.event_types
-        or message.sender_id not in settings.senders
+    if "im.message.receive_v1" not in settings.event_types or not sender_allowed(
+        settings, message.sender_id
     ):
         return False
     if not message.is_group:
         return settings.direct_messages
-    return message.chat_id in settings.groups and (
+    return group_allowed(settings, message.chat_id) and (
         message.mentioned or message.chat_id in settings.unmentioned_groups
     )
 
@@ -333,15 +340,13 @@ async def offer_lark(
 
 
 def allows_lark_event(settings: LarkSettings, event: InboundEvent) -> bool:
-    if (
-        event.event_type not in settings.event_types
-        or event.sender_id not in settings.senders
-        or event.sender_id == settings.bot_open_id
+    if event.event_type not in settings.event_types or not sender_allowed(
+        settings, event.sender_id
     ):
         return False
     if event.event_type == "drive.notice.comment_add_v1":
         return event.chat_id.startswith("drive/")
-    return event.chat_id in settings.groups
+    return group_allowed(settings, event.chat_id)
 
 
 async def offer_lark_event(

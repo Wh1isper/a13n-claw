@@ -768,6 +768,20 @@ test("Lark event label rows expose selectable names and preserve selected values
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
     target: { value: "Lark intake" },
   });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Allowed sender open IDs" }),
+    { target: { value: "*" } },
+  );
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Allowed group IDs (optional)" }),
+    { target: { value: "*" } },
+  );
+  fireEvent.change(
+    screen.getByRole("textbox", {
+      name: "Groups that do not require mentioning the bot (optional)",
+    }),
+    { target: { value: "oc_quiet" } },
+  );
   fireEvent.submit(screen.getByRole("textbox", { name: "Name" }).form);
   await waitFor(() =>
     expect(saved?.config.event_types).toEqual([
@@ -776,6 +790,11 @@ test("Lark event label rows expose selectable names and preserve selected values
       "drive.notice.comment_add_v1",
     ]),
   );
+  expect(saved.config).toMatchObject({
+    senders: ["*"],
+    groups: ["*"],
+    unmentioned_groups: ["oc_quiet"],
+  });
 });
 
 test("Schedules filter both targets and open Claw-local details", async () => {
