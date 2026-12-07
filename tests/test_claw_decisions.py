@@ -189,7 +189,7 @@ def test_native_spawn_tool_hook_rejects_guard_removal_before_callback():
             ]
         )
 
-    native = SpawnCapability(spawn, AgentConfig(model="fixture"), realtime_parent=False)
+    native = SpawnCapability(spawn, AgentConfig(model="fixture"), realtime_parent=False, models=())
     agent = Agent(
         FunctionModel(model),
         toolsets=[native.get_toolset()],
