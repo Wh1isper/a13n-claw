@@ -1,26 +1,86 @@
 ---
 title: Configuration and API
-description: Configure Claw through Console or the authenticated Service API.
+description: Configure Project resources, service accounts, credential encryption, Controlled HTTPS Egress, CLI updates, and HTTP API automation.
 ---
 
-## Project and Inbox
+Every setting available in Console is backed by authenticated A13n Service HTTP endpoints under `/api/v1/apps/a13n.claw/`.
 
-Create one dedicated Claw service account in the Workspace with the `builder` role (`read`, `run`, and `write`, without `admin`), and select it with a native Agent. Control, Main, Workers, and fresh Schedules share this identity. Their Runs can use Workspace write through authorized Service operations; the account is not run-only. Interactive operators retain their own authorization. You can select its resources immediately or finish setup under the Claw’s **Settings → Project resources**. Select an existing Environment or create one from a template. For a Browser, select an existing instance or reserve one from a Browser provider. The Inbox accepts messages before an Environment is ready; Main starts when it can execute. Browser is optional. Set a heartbeat interval in seconds (`0` disables it) and independent limits for unread items and retained read items. See the [field reference](./configuration-reference.md).
+## Project resources and service account
 
-The Project has its own Memory Space and records the Environment and Browser instance IDs. Start, stop, and recovery are native Service operations. A stopped resource can keep its binding; preserve files, CLI configuration and browser profiles according to the provider's retention guarantees. Rebinding applies to later Runs and does not transfer existing state. Before changing the Environment, finish or cancel active or waiting Main and shared Worker Runs.
+Each Claw runs under a dedicated workspace service account with the `builder` role (`read`, `run`, and `write` within the workspace). Claw Control, Main, Worker Threads, and Fresh Schedules all execute with this account's authority, while interactive operators keep their own Console permissions.
 
-## Headless operation
+A Claw Project brings together three native Service resources:
 
-Claw endpoints use the Service origin, `X-Workspace-ID`, and a Service credential, under `/api/v1/apps/a13n.claw/`. Use `GET /claws` for discovery (`q` searches names and IDs; each row includes a compact activity summary), `PATCH /claws/{claw_id}/project` to change resource bindings, and `POST /claws/{claw_id}/input` to submit `{ "content": "…" }`. Send an `Idempotency-Key` when submitting input; reuse it only for the same body. Use `GET /claws/{claw_id}/deliveries` and its detail endpoint for retained delivery history. Filter retained deliveries with `inbox_state=unread`, `read`, or `expired`. Use `POST /claws/{claw_id}/agent-revision/sync` to sync the Agent revision and `DELETE /claws/{claw_id}` to archive a Claw. The Service OpenAPI document lists installed endpoints. To add or edit a connector, send `name`, `kind`, `enabled`, and the platform-specific `config` to the connector collection or resource, with an optional write-only `credential`. Omit `credential` to keep the stored value, or send `null` to clear it. When `egress_primary` is `true`, include `egress_environment_id` with the Project Environment ID you reviewed; a missing or stale ID is rejected. `POST .../check` returns the connection state and any secret-free diagnostic code, with an HTTP status when available. `DELETE` on the connector resource leaves its delivery history intact.
+- **Environment:** A persistent sandbox instance (selected directly or reserved from a template). Claw accepts Inbox deliveries even before an Environment is ready, and wakes Main once the Environment can execute.
+- **Memory Space:** Created automatically when the Claw is saved and shared across Main, Worker Threads, and Fresh Scheduled Threads.
+- **Browser (optional):** Selected from existing instances or reserved from a Browser provider for Main.
+
+Start, stop, and lifecycle recovery for Environments and Browsers are native Service operations. Rebinding a Project resource applies to subsequent Runs; files and browser profiles stay with the original instance. Before changing the bound Environment, finish or cancel active or waiting Main and shared Worker Runs.
 
 ## Connector credentials
 
-Configure Service credential encryption on both Control and Worker before saving connector credentials. For a single host, set `A13N_ENCRYPTION__KEY_FILE` to a path on a persistent volume; Service creates the key on first start. On separate hosts, configure the same key ring on both. Back up the key separately from the database.
+Configure Service credential encryption on both Control and Worker processes before saving any connector secrets:
 
-Claw reads only its encrypted stored credential. When moving from a deployment that used `CLAW_SECRET_DIR`, save and verify the credentials through Console before upgrading, then remove the obsolete file mounts.
+- **Single host:** Set `A13N_ENCRYPTION__KEY_FILE` to a persistent volume path (for example, `/app/var/encryption.key`). Service generates the key automatically on first start.
+- **Multi-host / HA:** Provide the exact same encryption key ring to every Control and Worker replica, and back up the key separately from PostgreSQL.
 
-To authorize Project CLI access, select **Use for Project egress** on one enabled connector per platform. Claw supplies a non-secret placeholder through Service Controlled HTTPS Egress; the proxy injects the credential into approved host headers. An unconfigured Thread binding is initialized with controlled egress and public destinations. Existing explicit destination policies are preserved or the change is rejected; Claw does not widen them. Shared Worker Sessions can inherit this capability. Fresh Scheduled Threads report to Main and do not receive these connector credentials. Changing the Project Environment requires reauthorization.
+Claw stores connector secrets exclusively in Service's encrypted credential storage. If migrating from an older deployment that mounted secret files via `CLAW_SECRET_DIR`, save and verify credentials in Console before upgrading, then remove the file mounts.
 
-Lark uses the encrypted App secret in Control to obtain and refresh a short-lived tenant token. GitHub exposes `GH_TOKEN` to `gh` and compatible API requests; Git HTTPS Basic authentication is outside this integration. Replacing a credential for the same selected connector and host rotates its existing Service credential without unbinding the Session. Removing a credential or changing its host queues revocation and Session cleanup. If access must end immediately, revoke the original credential at the provider.
+### Controlled HTTPS Egress
 
-Claw also provisions missing CLIs after creating its own Environment; existing Environments are checked when Main runs. CLI maintenance needs a Linux shell with `timeout`, `curl`, `tar`, and `sha256sum`, and network access to the official GitHub releases. Open **Claw settings → Project → Platform CLIs** to see the last probed versions for the bound Environment. **Update CLIs** queues the latest official release for the current Environment. A queued update waits for the next Main execution; if heartbeat is disabled and Main is idle, submit work to the Inbox to start a Run. The button does not start an Agent on its own.
+To give Main and shared Worker Sessions authenticated access to `gh` or `lark-cli` without placing raw secrets inside the sandbox:
+
+1. Select **Use for Project egress** (`egress_primary: true`) on one enabled connector per platform and pass the bound `egress_environment_id` (in the API).
+2. Service initializes Controlled HTTPS Egress with a non-secret placeholder inside the sandbox and injects the real credential only on approved platform API headers at the egress proxy. Existing explicit egress destination policies remain in force.
+3. For **Lark / Feishu**, Control exchanges the encrypted App Secret for a short-lived tenant token (`LARKSUITE_CLI_TENANT_ACCESS_TOKEN`).
+4. For **GitHub**, the proxy injects `GH_TOKEN` into `gh` and GitHub HTTPS API calls. Standard Git HTTPS Basic authentication (`git push`) is separate from header substitution.
+5. Replacing a credential for the same connector and host rotates the underlying Service credential in place. Clearing a credential, changing its host, or rebinding the Project Environment triggers revocation and requires reauthorization. To end provider access immediately, also revoke the token at GitHub or Feishu/Lark.
+
+## Platform CLIs (`gh` and `lark-cli`)
+
+Claw installs missing `gh` and `lark-cli` binaries automatically on supported Linux Project Environments (requiring `timeout`, `curl`, `tar`, `sha256sum`, and outbound HTTPS access to GitHub Releases).
+
+Inspect the last probed CLI versions under **Settings → Project → Platform CLIs**. Selecting **Update CLIs** (or calling `POST /claws/{claw_id}/project/cli-update`) queues an upgrade for the next Main execution. When heartbeat is disabled and Main is idle, submit an Inbox item to start a Run that applies the queued update.
+
+## Headless operation
+
+All Claw endpoints use your A13n Service base URL, standard Service authentication (`Authorization: Bearer <token>` or Console session + CSRF), and the `X-Workspace-ID` header under `/api/v1/apps/a13n.claw/`.
+
+### Endpoint summary
+
+| Method & Path                                                         | Purpose                                                                                 |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /claws?q=&cursor=&limit=`                                        | List workspace Claws with compact activity summaries and optional name/ID search        |
+| `POST /claws`                                                         | Create a Claw and its native Memory Space                                               |
+| `GET /claws/{claw_id}`                                                | Fetch Claw overview, notices, and live Main state                                       |
+| `PUT /claws/{claw_id}/settings`                                       | Update name, heartbeat, Inbox limits, workers, and Shell review                         |
+| `PATCH /claws/{claw_id}/project`                                      | Bind or replace Environment and optional Browser                                        |
+| `POST /claws/{claw_id}/agent-revision/sync`                           | Pin Claw to the Agent's current default revision                                        |
+| `POST /claws/{claw_id}/project/cli-update`                            | Queue `gh` / `lark-cli` upgrade for the next Main Run                                   |
+| `DELETE /claws/{claw_id}`                                             | Archive a Claw (stops intake and automation, retains history)                           |
+| `POST /claws/{claw_id}/input`                                         | Submit `{ "content": "..." }` to the Inbox (send `Idempotency-Key`)                     |
+| `GET /claws/{claw_id}/deliveries?inbox_state=`                        | List deliveries (`unread`, `read`, or `expired`)                                        |
+| `GET /claws/{claw_id}/deliveries/{delivery_id}`                       | Inspect delivery payload, source metadata, and Thread/Run links                         |
+| `GET /claws/{claw_id}/workers`                                        | List managed Worker Threads                                                             |
+| `GET /claws/{claw_id}/usage`                                          | Fetch compact model usage summary                                                       |
+| `GET / POST /claws/{claw_id}/connectors`                              | List or create Feishu/Lark and GitHub connectors                                        |
+| `GET / PUT / DELETE /claws/{claw_id}/connectors/{connector_id}`       | Inspect, update, or delete a connector (omit `credential` to preserve; `null` to clear) |
+| `POST /claws/{claw_id}/connectors/{connector_id}/check`               | Verify saved credentials and return secret-free diagnostics                             |
+| `POST /claws/{claw_id}/connectors/{connector_id}/input`               | Submit verified external GitHub events                                                  |
+| `GET / POST /claws/{claw_id}/schedules`                               | List or create Main and Fresh schedules                                                 |
+| `GET / PUT / PATCH / DELETE /claws/{claw_id}/schedules/{schedule_id}` | Inspect, edit, pause/resume (`{"enabled": bool}`), or delete a schedule                 |
+| `POST /claws/{claw_id}/schedules/{schedule_id}/trigger`               | Trigger an immediate occurrence (requires `Idempotency-Key`)                            |
+| `GET /claws/{claw_id}/schedules/{schedule_id}/occurrences`            | List recorded schedule occurrences with Thread and Run links                            |
+
+### Example: Submit input to a Claw Inbox
+
+```bash
+curl -X POST "https://service.example/api/v1/apps/a13n.claw/claws/${CLAW_ID}/input" \
+  -H "Authorization: Bearer ${SERVICE_API_KEY}" \
+  -H "X-Workspace-ID: ${WORKSPACE_ID}" \
+  -H "Idempotency-Key: release-check-2026-12-07" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Verify release notes for v0.12.1 before tagging."}'
+```
+
+Consult your running A13n Service OpenAPI specification for complete request and response schemas, and see the [Configuration reference](./configuration-reference.md) for field constraints.

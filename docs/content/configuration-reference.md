@@ -1,18 +1,68 @@
 ---
-title: Configuration field reference
-description: Native resource references and Claw's Inbox settings.
+title: Configuration reference
+description: Complete field reference for Claw settings, Project resources, connectors, and schedules.
 ---
 
-| Setting                   | Purpose                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Agent                     | Service Agent and pinned revision used to run Main and delegate work                                                      |
-| Environment               | A persistent Service instance; select one or create it from a template                                                    |
-| Browser                   | Optional Browser for Main, selected from existing instances or reserved from a provider; native Workers do not inherit it |
-| Workspace service account | Dedicated `builder` principal shared by Claw Control and execution                                                        |
-| Heartbeat interval        | Wait before waking idle Main; zero disables it                                                                            |
-| Unread limit              | Maximum outstanding Inbox capacity                                                                                        |
-| Read history limit        | Maximum number of read items retained, also bounded by age                                                                |
+Every field below maps directly to the validated Pydantic schemas enforced by Claw's API and Console forms.
 
-Claw pins the Agent revision when it is created. After changing the Agent's default revision, explicitly sync the revision in Claw settings or with the [sync API](./configuration.md#headless-operation) to apply it to later Runs.
+## Claw settings and Project resources
 
-Claw records the Service Memory Space created for each Project. Platform fields are scoped by connector: GitHub has an integration principal, repositories and senders; Lark has an App ID, bot ID, region, allowed senders and optional group restrictions. See [Console](./console.md#connectors) and [GitHub](./github.md).
+| Field                     | Type / Range                                              | Default  | Purpose                                                                                       |
+| ------------------------- | --------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------- |
+| `name`                    | `string` (1–128 chars)                                    | —        | Display name in the Claw directory                                                            |
+| `agent_id`                | Service Agent ID                                          | —        | Agent pinned at creation for Main (update later with **Sync revision**)                       |
+| `service_account_id`      | Workspace service account ID (`builder` role)             | —        | Automation identity shared by Control, Main, Workers, and Fresh Schedules                     |
+| `environment_id`          | Service Environment ID (mutually exclusive with template) | `null`   | Bind an existing persistent Environment                                                       |
+| `environment_template_id` | Environment template ID                                   | `null`   | Reserve a new persistent Environment from a template                                          |
+| `browser_id`              | Service Browser ID (mutually exclusive with provider)     | `null`   | Optional existing Browser bound to Main                                                       |
+| `browser_provider_id`     | Browser provider ID                                       | `null`   | Reserve an optional Browser for Main from a provider                                          |
+| `heartbeat_seconds`       | `int` (`0`–`86400`)                                       | `300`    | Idle wait before waking Main; `0` disables heartbeat                                          |
+| `unread_limit`            | `int` (`1`–`10000`)                                       | `500`    | Maximum unread items held in the Claw Inbox                                                   |
+| `read_limit`              | `int` (`1`–`10000`)                                       | `3000`   | Maximum retained read items (also bounded by retention age)                                   |
+| `worker_models`           | list (max 20) of `{ model, description }`                 | `[]`     | Additional Workspace models available to dynamic Worker Threads                               |
+| `worker_agents`           | list (max 20) of `{ agent_id, alias, description? }`      | `[]`     | Named Workspace Agents Main can delegate to                                                   |
+| `shell_review`            | `{ enabled, model, risk_threshold, instruction? }`        | disabled | Command review gate (`low`, `medium`, `high`, or `extra_high`; requires `model` when enabled) |
+
+Claw also creates and records one native `memory_space_id` per Claw automatically.
+
+## Feishu / Lark connector (`kind: "lark"`)
+
+| Field                | Type / Values                                                                                                                   | Default                    | Purpose                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `app_id`             | `string`                                                                                                                        | —                          | Feishu or Lark application ID                                                   |
+| `bot_open_id`        | `string`                                                                                                                        | —                          | Bot `open_id` used to detect `@mentions` and ignore self-events                 |
+| `domain`             | `"https://open.feishu.cn"` \| `"https://open.larksuite.com"`                                                                    | `"https://open.feishu.cn"` | Regional Open Platform API origin                                               |
+| `senders`            | `list[string]` (1–500)                                                                                                          | —                          | Permitted user `open_id` values, or `*` for all senders except the bot          |
+| `direct_messages`    | `bool`                                                                                                                          | `true`                     | Accept 1:1 messages from allowed senders                                        |
+| `groups`             | `list[string]` (0–500)                                                                                                          | `[]`                       | Group `chat_id` values where `@mentions` are accepted, or `*` for any group     |
+| `unmentioned_groups` | `list[string]` (0–500)                                                                                                          | `[]`                       | Explicit group `chat_id` values accepted without `@mention` (explicit IDs only) |
+| `event_types`        | subset of `im.message.receive_v1`, `im.chat.member.bot.added_v1`, `im.chat.member.user.added_v1`, `drive.notice.comment_add_v1` | all four                   | Subscribed Feishu/Lark event types handled by the connector                     |
+
+Connector top-level fields: `name`, `kind`, `enabled` (`true`), `egress_primary` (`false`), write-only `credential` (App Secret), and `egress_environment_id` (required when `egress_primary` is `true`).
+
+## GitHub connector (`kind: "github"`)
+
+| Field                                   | Type / Range                                    | Default                    | Purpose                                                                 |
+| --------------------------------------- | ----------------------------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| `mode`                                  | `"external"` \| `"polling"` \| `"webhook"`      | `"external"`               | Intake transport mode                                                   |
+| `bot_login`                             | `string` (required for `webhook`)               | `null`                     | GitHub login used to match `@mentions`                                  |
+| `principal_id`                          | Service account ID (required for `external`)    | `null`                     | Authorized caller for external event submissions                        |
+| `senders`                               | `list[string]` (1–500)                          | —                          | Allowed GitHub logins (case-insensitive; `*` allows all except the bot) |
+| `channels`                              | `list[string]` (0–500; required for `external`) | `[]`                       | Allowed `owner/repository` names (empty allows all visible repos)       |
+| `api_url`                               | HTTPS origin or API base path                   | `"https://api.github.com"` | GitHub or GitHub Enterprise REST API base URL                           |
+| `poll_interval_seconds`                 | `int` (`15`–`86400`)                            | `60`                       | Minimum Notifications polling interval                                  |
+| `initial_lookback_seconds`              | `int` (`0`–`2592000`)                           | `3600`                     | Initial lookback window on first poll                                   |
+| `max_source_notification_delay_seconds` | `int` (`0`–`2592000`)                           | `86400`                    | Maximum age for newly created mention-reason issues/PRs                 |
+| `mark_read`                             | `bool`                                          | `false`                    | Mark accepted GitHub notification threads read                          |
+
+Connector top-level write-only secrets: `credential` (GitHub PAT for polling, reactions, or Project egress) and `webhook_secret` (required for `webhook` mode).
+
+## Schedules
+
+| Field              | Type / Range                                                                          | Default  | Purpose                                                    |
+| ------------------ | ------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------- |
+| `name`             | `string` (1–128 chars)                                                                | —        | Schedule label in Console                                  |
+| `prompt`           | `string` (1–32000 chars)                                                              | —        | Prompt delivered on each firing                            |
+| `target`           | `"main"` \| `"fresh"`                                                                 | `"main"` | Route to Main Inbox or a fresh Service Thread              |
+| `rule`             | `{"type": "cron", "expression": "...", "timezone": "..."}` or `{"type": "once", ...}` | —        | Recurring cron expression + IANA timezone or one-time rule |
+| `lateness_seconds` | `int` (`60`–`86400`)                                                                  | `300`    | Maximum delay window for admitting a late firing           |

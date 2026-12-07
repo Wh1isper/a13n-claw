@@ -1,38 +1,68 @@
 ---
 title: Console
-description: Inspect Claw activity and follow the associated Service execution.
+description: Manage multiple Claws per workspace, inspect deliveries, configure connectors and schedules, and follow native Runs.
 ---
 
-## Find a Claw
+A13n Console mounts Claw in the workspace sidebar under **Claw**. Every Claw page embeds directly into Console's navigation, permissions, and theme, and links straight to native Service Threads, Runs, and Usage.
 
-Open **Claw** in the workspace sidebar. Search the directory by name or ID, or use the table to compare Main status, unread items, connector and schedule counts, and the time of the latest Main activity. Open a row for its details, or use **Open Main Thread** to go directly to the native conversation.
+## Claw directory
+
+Open **Claw** in the workspace sidebar to compare every Claw in the workspace at a glance. Search by name or ID, check each Claw's Main status, unread Inbox count, connector and schedule totals, and the timestamp of the latest Main activity.
+
+![Claw directory showing three Claws with status, unread counts, connectors, and schedules](/images/claw-directory.jpg)
+
+Select any row to open its details, or select **Open Main Thread** to jump straight into the native conversation. Workspace administrators can select **New Claw** to create additional Claws in the same workspace.
 
 ## Overview
 
-Select a Claw in the directory. **Overview** shows actionable Main and Project notices, Inbox counts, compact usage by model, recent deliveries, and managed workers. Hover over a compact total for its exact value. Open native **Usage** for broader inspection, or follow the exact Thread or Run to inspect execution. To submit a message, use a connector or the headless input API.
+A Claw's **Overview** tab brings operational status into one view:
 
-## Project setup
+- **Actionable notices:** Highlights a failed latest Main Run, an unconfigured or unavailable Environment, or a broken Browser binding.
+- **Main and Inbox summary:** Shows live Main status (`Running`, `Idle`, `Failed`, or `Not started`), unread Inbox count, and retained read history count with one-click filtered links to **Deliveries**.
+- **Compact model usage:** Displays 7d / 30d / 90d token and cost totals grouped by model, with exact values on hover and a link to native **Usage**.
+- **Recent deliveries and managed workers:** Lists the newest inbound items and active or recent Worker Threads, each linking directly to its native Service Thread and Run.
 
-Workspace administrators select **New Claw** in the directory. After creation, **Settings** on that Claw configures the Inbox, heartbeat, and Project Environment and optional Browser. A stopped instance should be started in native Console; replace a missing or permanently failed instance in Project settings. An unconfigured Claw accepts messages but cannot start Main.
-
-Choose named Worker Agents and dynamic Worker models in **Settings**. The Main Agent's model is also available to dynamic Workers. Enable **Shell review** to choose a review model, risk threshold, and optional instruction; flagged commands and review errors are denied. Source Agent permissions that already deny shell execution remain in force.
-
-Before changing the Environment, finish or cancel active or waiting Main and shared Worker Runs and clear pending native Thread messages, then retry the change. Service updates every dynamic or shared Worker branch, including a Worker whose Environment was independently rebound; dedicated and none-policy branches stay unchanged. Files and browser profiles stay with the original resources. **Sync revision** picks up the Agent's current default revision for subsequent Claw admissions. Existing Run captures are unchanged; later fresh occurrences use current Project selections. **Archive Claw** stops intake and automation without deleting its native Threads, Runs, schedules, or Project resources.
+![Claw Overview showing Main status, Inbox counts, and recent deliveries](/images/claw-overview.jpg)
 
 ## Deliveries
 
-In **Deliveries**, search the delivery ID or preview, or filter by origin, admission result, and Inbox state: unread, read, or expired. Open a record to inspect its message, source metadata, and Main Thread or Run. Opening a delivery record does not mark the Inbox item read; Main marks it read when it opens the item. Delivery metadata rolls over after seven days or 3,000 entries. Inbox message retention follows its own limits.
+Open **Deliveries** to inspect every inbound event received by the Claw. Search by delivery ID or message preview, or filter by origin (`lark`, `github`, `schedule`, `worker`, `api`), admission outcome, and Inbox state (`unread`, `read`, or `expired`).
+
+Select any row to inspect the full payload, source metadata (channel, sender, event ID), and linked Main Thread or Run. Viewing a delivery record in Console leaves its Inbox state unchanged; Main marks an item `read` when it calls `claw_open`. Delivery metadata is retained for 7 days or up to 3,000 entries.
 
 ## Connectors
 
-Select **New connector** in the Claw’s **Connectors** tab to add GitHub or Lark. On Lark or Feishu, enable bot capability, enable the long connection, subscribe to `im.message.receive_v1`, grant bot send permissions, and publish the app version. Enter the App ID, App secret, bot open ID, and region in Claw. Add the bot to the groups where it should respond.
+Open **Connectors** to manage Feishu/Lark and GitHub intake and credentials for the Claw.
 
-- **Allowed sender open IDs:** List specific open IDs, or enter `*` to allow anyone in your organization to use an internal-only app within its Lark or Feishu availability settings. Claw ignores the bot itself. For an externally shared app, use explicit open IDs if access must be limited to your organization: `*` accepts any identifiable sender the platform delivers.
-- **Allowed group IDs:** List specific chat IDs, or enter `*` to allow group events and messages that @mention the bot in any group it has joined.
-- **Groups that do not require mentioning the bot:** List specific allowed chat IDs. This field does not support `*`.
+![Claw Connectors tab listing Feishu and GitHub connectors](/images/claw-connectors.jpg)
 
-Save the connector, reopen it, and select **Check saved connection** to verify authentication. For Lark, **Listener** reports the observed long-connection state or a conflict with another connector using the same App ID; **Last received** records the last eligible event. Test intake with an allowlisted message and inspect its delivery and Main Run. The credential check does not send anything. To rotate the credential, enter a replacement; a blank field preserves the saved value. Use **Remove credential** to clear it or **Delete connector** to stop its intake. Select **Use for Project egress** to authorize this connector's credential for CLI-backed Project Sessions. A failed Main Run associated with a Lark message can produce a failure card; an allowed sender can use it to submit one retry while that Run remains the latest failed Main Run. For GitHub, see [GitHub intake](./github.md).
+From each connector's detail view, you can:
+
+- **Verify credentials:** Save the connector, reopen it, and select **Check saved connection** to confirm API authentication without posting messages.
+- **Monitor live intake:** Check **Last received** for the newest eligible event, and inspect **Listener** on Lark connectors for long-connection health or App ID conflicts.
+- **Rotate or remove secrets:** Enter a new secret to rotate it, leave the secret field blank to preserve the saved value, or select **Remove credential** to clear it.
+- **Authorize Project egress:** Enable **Use for Project egress** on one enabled connector per platform so `gh` or `lark-cli` inside the Project Environment authenticates through Controlled HTTPS Egress.
+
+See [Feishu and Lark](./lark.md) and [GitHub](./github.md) for platform-specific setup.
 
 ## Schedules
 
-Open **Schedules** on the Claw to manage Main and Fresh Thread schedules. Both targets can be edited, triggered immediately, paused, resumed, or deleted. Filter by target and state; occurrence history links to the exact Thread and Run. See [Schedules and heartbeat](./schedules.md).
+Open **Schedules** to create, edit, pause, resume, delete, or trigger both **Main Inbox** and **Fresh Thread** schedules.
+
+![Claw Schedules tab listing Main and Fresh Thread cron schedules](/images/claw-schedules.jpg)
+
+Filter schedules by target (`Main`, `Fresh Threads`) or state (`Active`, `Paused`), and open any schedule to inspect its occurrence history and follow the exact native Thread and Run for each firing. See [Schedules and heartbeat](./schedules.md).
+
+## Settings
+
+Workspace administrators manage Claw configuration under **Settings**:
+
+- **Inbox & Heartbeat:** Adjust the Claw name, idle heartbeat interval (`0` disables heartbeat), unread queue limit, and retained read history limit.
+- **Workers & Delegation:** Select named Workspace Agents (with aliases and descriptions) and dynamic Worker models available to Main. Main's own model is always available to dynamic Workers.
+- **Shell review:** Enable an automated command review model with a risk threshold (`low`, `medium`, `high`, `extra_high`) and optional policy instructions. Flagged commands and review errors are denied; Agent-level shell denials remain enforced.
+- **Project resources & Platform CLIs:** Bind or replace the Project Environment and optional Browser, inspect the last probed `gh` and `lark-cli` versions, and queue **Update CLIs** for the next Main execution.
+- **Agent revision & Archive:** Select **Sync revision** to pick up the Agent's current default revision for subsequent Runs, or **Archive Claw** to stop intake and automation while retaining existing native Threads, Runs, schedules, and Project resources.
+
+### Changing the Project Environment
+
+Before rebinding a Claw to a different Environment, finish or cancel active or waiting Main and shared Worker Runs and clear pending native Thread messages, then save the new binding. Rebinding updates dynamic and shared Worker branches for subsequent Runs; files and browser profiles stay with the original resources.

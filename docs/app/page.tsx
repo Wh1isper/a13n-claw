@@ -1,4 +1,5 @@
 import Link from "next/link";
+
 export default function Home() {
   return (
     <main className="landing">
@@ -6,59 +7,80 @@ export default function Home() {
         <Link href="/" className="brand">
           a13n / claw
         </Link>
-        <a href="https://github.com/Wh1isper/a13n-claw">GitHub ↗</a>
+        <div className="nav-links">
+          <Link href="/docs/">Documentation</Link>
+          <a href="https://github.com/Wh1isper/a13n-claw">GitHub ↗</a>
+        </div>
       </nav>
+
       <section className="hero">
-        <p className="eyebrow">Local-first · Harness-native · Open source</p>
+        <p className="eyebrow">A13n Service App · Self-hosted · Open source</p>
         <h1>
-          A fresh start.
+          Always-on assistants
           <br />
-          Built around Harness.
+          built on A13n Service.
         </h1>
         <p className="lede">
-          An IM-first assistant embedding Harness UI. An independent project
-          inspired by YA Claw, with native execution, collaboration, and memory.
+          Connect Feishu/Lark, GitHub, cron schedules, and HTTP input to a
+          persistent Main Thread with a shared sandbox, memory, and asynchronous
+          workers—operated directly in A13n Console.
         </p>
         <div className="actions">
-          <Link href="/docs/" className="primary">
-            Read the documentation
+          <Link href="/docs/getting-started/" className="primary">
+            Get started
           </Link>
+          <Link href="/docs/">Read the documentation</Link>
           <a href="https://github.com/Wh1isper/a13n-claw">
-            Explore the repository ↗
+            Explore on GitHub ↗
           </a>
         </div>
-        <p className="notice">
-          <strong>Real work, retained context.</strong> Source builds include
-          Lark and GitHub interaction, isolated schedules, persistent Docker
-          execution, and headless CLI/API controls. The runtime page is Hello
-          World. Published 0.0.2 artifacts remain the earlier CLI-only
-          placeholder.
-        </p>
       </section>
-      <section className="cards" aria-label="Project principles">
+
+      <section className="showcase" aria-label="Console preview">
+        <img
+          src="/images/claw-overview.jpg"
+          alt="A13n Console showing a Claw overview with Main status, unread Inbox count, and recent deliveries from Feishu/Lark, GitHub, workers, and schedules."
+          width={2880}
+          height={1720}
+        />
+      </section>
+
+      <section className="cards" aria-label="Core capabilities">
         <article>
-          <h2>One execution foundation</h2>
+          <h2>Durable Inbox, one Main Thread</h2>
           <p>
-            One embedded Harness UI App owns execution, Threads, collaboration,
-            and memory through its public library APIs.
+            Messages from Feishu/Lark, GitHub, schedules, and API calls land in
+            PostgreSQL with deduplication and explicit read tracking. Main opens
+            the items it chooses and delegates heavy tasks to async Worker
+            Threads.
           </p>
         </article>
         <article>
-          <h2>A clean boundary</h2>
+          <h2>Shared Project resources</h2>
           <p>
-            A new project with its own configuration and lifecycle. No legacy YA
-            configuration compatibility.
+            Main and its workers share a persistent Environment with official{" "}
+            <code>gh</code> and <code>lark-cli</code> binaries, a dedicated
+            Memory Space, optional Browser access, and Controlled HTTPS Egress
+            for platform credentials.
           </p>
         </article>
         <article>
-          <h2>Ready to build on</h2>
+          <h2>Native Console observability</h2>
           <p>
-            Reproducible tools, local integration tests, documented contracts,
-            and versioned package and image publication.
+            Manage multiple Claws per workspace, inspect deliveries, connectors,
+            and cron occurrences, and jump directly to the underlying Service
+            Thread, Run, Trace, and Usage views.
           </p>
         </article>
       </section>
-      <footer>BSD-3-Clause · Maintained by Wh1isper</footer>
+
+      <footer>
+        BSD-3-Clause · Built on{" "}
+        <a href="https://github.com/converge-ai-labs/agent-foundation">
+          A13n Service
+        </a>{" "}
+        · Maintained by Wh1isper
+      </footer>
     </main>
   );
 }

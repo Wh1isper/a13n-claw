@@ -18,64 +18,72 @@ body {
   gap: 24px;
   font-size: 14px;
 }
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
 .brand {
   font-weight: 700;
   letter-spacing: -0.04em;
   font-size: 22px;
 }
 .hero {
-  padding: 110px 0 72px;
-  max-width: 850px;
+  padding: 88px 0 48px;
+  max-width: 820px;
 }
 .eyebrow {
   font-family: ui-monospace, monospace;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   font-size: 12px;
-  color: #777;
+  color: var(--color-fd-muted-foreground, #64748b);
 }
 .hero h1 {
-  font-size: clamp(42px, 7vw, 78px);
-  line-height: 1.04;
-  letter-spacing: -0.055em;
-  font-weight: 600;
-  margin: 24px 0;
+  font-size: clamp(40px, 6.5vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  font-weight: 650;
+  margin: 20px 0;
 }
 .lede {
-  font-size: 20px;
-  line-height: 1.7;
-  color: #777;
-  max-width: 640px;
+  font-size: 19px;
+  line-height: 1.65;
+  color: var(--color-fd-muted-foreground, #64748b);
+  max-width: 660px;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin: 32px 0;
+  margin-top: 28px;
 }
 .actions a {
-  padding: 12px 18px;
-  border: 1px solid #8885;
+  padding: 11px 18px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 8px;
   font-size: 14px;
+  font-weight: 500;
 }
 .actions .primary {
   background: var(--color-fd-foreground);
   color: var(--color-fd-background);
   border-color: transparent;
 }
-.notice {
-  border-left: 2px solid #bd9148;
-  padding: 8px 0 8px 18px;
-  max-width: 650px;
-  font-size: 14px;
-  line-height: 1.7;
-  color: #777;
+.showcase {
+  margin: 12px 0 56px;
+}
+.showcase img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 20px 50px -24px rgb(15 23 42 / 0.18);
 }
 .cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid #8884;
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   padding-top: 32px;
   gap: 32px;
 }
@@ -86,21 +94,25 @@ body {
 }
 .cards p {
   font-size: 14px;
-  color: #777;
+  color: var(--color-fd-muted-foreground, #64748b);
   line-height: 1.7;
 }
 footer {
   margin-top: 64px;
   font-size: 12px;
-  color: #777;
+  color: var(--color-fd-muted-foreground, #64748b);
+}
+footer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 a:focus-visible {
-  outline: 2px solid #bd9148;
-  outline-offset: 5px;
+  outline: 2px solid #4f46e5;
+  outline-offset: 4px;
 }
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .hero {
-    padding-top: 70px;
+    padding-top: 56px;
   }
   .cards {
     grid-template-columns: 1fr;

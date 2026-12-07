@@ -1,26 +1,80 @@
 ---
 title: GitHub intake
-description: Route GitHub webhooks, notifications, or external events to Claw.
+description: Route GitHub webhooks, Notifications polling, or external events to Claw, and authorize gh CLI replies.
 ---
 
-## Receive GitHub webhooks
+Claw supports three GitHub intake modes so you can run behind a firewall, receive real-time webhooks, or forward verified events from GitHub Actions.
 
-Open a Claw and, in its **Connectors** tab, choose GitHub and **GitHub webhook**. Enter the bot login, allowed sender logins, and a webhook secret. Use `*` to allow any sender except the bot. Leave repositories empty to allow all repositories, or list `owner/repository` names. Save the connector and copy its webhook URL.
+## Choose an intake mode
 
-In GitHub, configure a webhook with this URL, JSON content type, and the same secret. Subscribe to issue comments, pull request review comments, issues, pull requests, and pull request reviews. Claw accepts supported events that explicitly mention the bot; repository and sender names match case-insensitively. GitHub redeliveries deduplicate by source event. A configured GitHub token enables best-effort eyes reactions on supported targets.
+| Mode                      | Inbound network required  | Credential required             | Best for                                           |
+| ------------------------- | ------------------------- | ------------------------------- | -------------------------------------------------- |
+| **Notifications polling** | Outbound HTTPS only       | Classic GitHub PAT              | Self-hosted servers behind NAT or private networks |
+| **GitHub webhook**        | Public HTTPS endpoint     | Webhook secret (+ optional PAT) | Low-latency delivery on public deployments         |
+| **External events**       | Authenticated Service API | Workspace service account       | GitHub Actions workflows or custom event routers   |
 
-## Poll GitHub Notifications
+## Notifications polling
 
-Open a Claw and, in its **Connectors** tab, choose GitHub and **Notifications polling**. Save a classic GitHub token with `notifications` and `repo` access. Set the allowed sender logins; `*` permits any sender except the authenticated bot account. Logins and repository names are matched case-insensitively. Leave the repository list empty to include every repository visible to the token, or enter specific `owner/repository` names.
+Use **Notifications polling** when your A13n Service deployment sits behind a firewall or private network:
 
-Claw reads issue and pull request notifications and admits comments that explicitly mention the authenticated bot login. It also admits a newly created, attributable issue or pull request when its notification reason is a mention and the configured maximum source delay has not elapsed. Configure the initial lookback and poll interval in seconds. The GitHub `X-Poll-Interval` header can lengthen the interval. The API URL must use HTTPS; pagination and subject links must remain on the same origin, and redirects are not followed.
+1. Open your Claw's **Connectors** tab, select **New connector**, and choose **GitHub → Notifications polling**.
+2. Save a classic GitHub personal access token with `notifications` and `repo` scopes.
+3. Set **Allowed senders** (GitHub logins, matched case-insensitively; `*` permits any sender except the authenticated bot account).
+4. Leave **Repositories** empty to scan every repository visible to the token, or list specific `owner/repository` names.
+5. Configure **Initial lookback** (default `3600`s), **Poll interval** (default `60`s; lengthened automatically when GitHub sends a higher `X-Poll-Interval` header), and **Mark accepted notifications read**.
+6. Save, reopen, and select **Check saved connection** to verify token access.
 
-Claw records each accepted source version and sends an eyes reaction as delivery feedback. It retries pending reactions after failures or restarts; deleted or unavailable targets stop retrying. Enable **Mark accepted notifications read** to mark their notification threads read. Claw does not mark notifications done. If the Inbox is full, the checkpoint stays in place and Claw retries the scan after space becomes available.
+Claw scans issue and pull request notifications, admits comments that explicitly `@mention` the authenticated bot login, and admits newly created issues or pull requests whose notification reason is a mention within `max_source_notification_delay_seconds`. Each accepted event receives an eyes (`👀`) reaction as delivery feedback with automatic retry on transient errors. When the Inbox reaches its unread limit, the polling checkpoint holds its position and resumes once space opens.
 
-## Forward external events
+Custom GitHub Enterprise API URLs must use HTTPS; pagination and subject links stay restricted to the configured origin without following redirects.
 
-For an external integration or GitHub Actions, choose **External events**, select its workspace service account, and enter repository and sender allowlists. Submit verified events to `POST /api/v1/apps/a13n.claw/claws/{claw_id}/connectors/{connector_id}/input` with the Service credential and `X-Workspace-ID`. Supply a stable `event_id`, repository as `channel`, the `sender`, and `content`. Optional issue and comment identifiers preserve reply targets.
+## GitHub webhooks
 
-## Credentials and replies
+Use **GitHub webhook** for immediate push delivery:
 
-The GitHub token is separate from the Service credential used by an external intake integration. Open the saved connector and select **Check saved connection** to test read access. To let Main use `gh` and GitHub API requests, select **Use for Project egress** on one enabled GitHub connector. Service Controlled HTTPS Egress injects `GH_TOKEN` into approved GitHub host headers without exposing the token in the Environment. Ordinary Git HTTPS Basic authentication is outside this integration because Git encodes the placeholder before header substitution. See [Connector credentials](./configuration.md#connector-credentials) for policy and revocation behavior.
+1. In **Connectors → New connector**, choose **GitHub → GitHub webhook**.
+2. Enter the **Bot login**, **Allowed senders** (`*` permits any sender except the bot), a **Webhook secret**, and optional **Repositories** (`owner/repository` list, or empty for all).
+3. Optionally save a GitHub token to enable best-effort eyes reactions on accepted comments.
+4. Save the connector and copy its generated **Webhook URL**.
+5. In GitHub repository or organization settings, add a webhook pointing to that URL with `application/json` content type and the same secret, subscribing to:
+   - Issue comments
+   - Pull request review comments
+   - Issues
+   - Pull requests
+   - Pull request reviews
+
+Claw accepts supported events that explicitly `@mention` the bot login, matches repository and sender names case-insensitively, and deduplicates GitHub redeliveries by source event.
+
+## External events
+
+Use **External events** when GitHub Actions or an internal broker already validates events:
+
+1. In **Connectors → New connector**, choose **GitHub → External events**, select the authorized workspace service account (`principal_id`), and configure repository (`channels`) and sender allowlists.
+2. Submit verified events to:
+
+```bash
+curl -X POST "https://service.example/api/v1/apps/a13n.claw/claws/${CLAW_ID}/connectors/${CONNECTOR_ID}/input" \
+  -H "Authorization: Bearer ${SERVICE_API_KEY}" \
+  -H "X-Workspace-ID: ${WORKSPACE_ID}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "event_id": "gh-comment-98412",
+    "channel": "acme/platform",
+    "sender": "alexchen",
+    "content": "@acme-release-bot Please check migration parity on PR #421."
+  }'
+```
+
+Include optional issue and comment identifiers in the payload to preserve exact reply targets for Main.
+
+## Credentials and CLI replies (`gh`)
+
+The GitHub token saved on a connector is independent from the Service API credential used by external event submitters.
+
+To let Main run `gh` and GitHub HTTPS API calls inside the Project Environment without exposing the raw token to the sandbox:
+
+1. Enable **Use for Project egress** on one enabled GitHub connector and confirm the bound Project Environment.
+2. Service Controlled HTTPS Egress injects `GH_TOKEN` into approved GitHub API host headers using a non-secret placeholder inside the sandbox.
+3. For standard Git HTTPS Basic authentication (`git push` / `git pull`), configure SSH keys or credential helpers inside your Environment template, since Git encodes placeholders before proxy header substitution.
+
+See [Connector credentials](./configuration.md#connector-credentials) for encryption, rotation, and revocation rules.

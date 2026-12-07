@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-label="a13n Claw architecture inside a13n Service">
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#1E293B" opacity="0.65"/>
+    </pattern>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#FB923C"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#6366F1"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2DD4BF"/>
+    </marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#A78BFA"/>
+    </marker>
+    <style>
+      .sans { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sec-label { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; fill: #94A3B8; text-transform: uppercase; }
+      .title { font-size: 20px; font-weight: 700; fill: #F8FAFC; letter-spacing: -0.02em; }
+      .card-title { font-size: 14px; font-weight: 650; fill: #F8FAFC; }
+      .card-sub { font-size: 12px; font-weight: 450; fill: #94A3B8; }
+      .badge { font-size: 11px; font-weight: 600; }
+      .edge-label { font-size: 11px; font-weight: 500; fill: #94A3B8; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="620" rx="16" fill="#0D1117"/>
+  <rect width="1200" height="620" rx="16" fill="url(#dots)"/>
+
+  <!-- Column headers -->
+  <text x="36" y="44" class="sans sec-label">Inbound Channels</text>
+  <text x="936" y="44" class="sans sec-label">Shared Project</text>
+
+  <!-- Left column: Inbound channels -->
+  <g transform="translate(36, 68)">
+    <!-- Feishu / Lark -->
+    <rect x="0" y="0" width="212" height="78" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="16" width="8" height="46" rx="4" fill="#FB923C"/>
+    <text x="32" y="34" class="sans card-title">Feishu / Lark</text>
+    <text x="32" y="54" class="sans card-sub">Long connection · IM &amp; Drive</text>
+
+    <!-- GitHub -->
+    <rect x="0" y="96" width="212" height="78" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="112" width="8" height="46" rx="4" fill="#FB923C"/>
+    <text x="32" y="130" class="sans card-title">GitHub</text>
+    <text x="32" y="150" class="sans card-sub">Webhook · Polling · External</text>
+
+    <!-- Schedules & Heartbeat -->
+    <rect x="0" y="192" width="212" height="78" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="208" width="8" height="46" rx="4" fill="#FB923C"/>
+    <text x="32" y="226" class="sans card-title">Schedules &amp; Heartbeat</text>
+    <text x="32" y="246" class="sans card-sub">Cron · One-time · Idle wake</text>
+
+    <!-- HTTP API -->
+    <rect x="0" y="288" width="212" height="78" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="304" width="8" height="46" rx="4" fill="#FB923C"/>
+    <text x="32" y="322" class="sans card-title">HTTP API</text>
+    <text x="32" y="342" class="mono card-sub">POST /claws/&#123;id&#125;/input</text>
+  </g>
+
+  <!-- Center container: a13n Service + Claw App -->
+  <rect x="292" y="32" width="596" height="456" rx="14" fill="#111827" stroke="#334155" stroke-width="1.4"/>
+  <rect x="316" y="52" width="26" height="26" rx="6" fill="#6366F1"/>
+  <path d="M329 58 L329 72 M322 65 L336 65 M324 60 L334 70 M334 60 L324 70" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <text x="352" y="71" class="sans title">a13n Claw</text>
+  <rect x="462" y="53" width="156" height="24" rx="12" fill="#1E293B"/>
+  <text x="540" y="69" text-anchor="middle" class="mono badge" fill="#CBD5E1">App on a13n Service</text>
+  <text x="864" y="69" text-anchor="end" class="mono card-sub">Self-hosted</text>
+
+  <!-- Durable Claw Inbox -->
+  <g transform="translate(316, 108)">
+    <rect x="0" y="0" width="174" height="178" rx="11" fill="#0B2524" stroke="#2DD4BF" stroke-width="1.4"/>
+    <text x="16" y="28" class="mono badge" fill="#99F6E4">POSTGRESQL</text>
+    <text x="16" y="54" class="sans card-title">Durable Inbox</text>
+    <text x="16" y="78" class="sans card-sub">Deduplicated intake</text>
+    <text x="16" y="98" class="sans card-sub">Bounded unread queue</text>
+    <text x="16" y="118" class="sans card-sub">Explicit read tracking</text>
+    <rect x="16" y="136" width="142" height="26" rx="6" fill="#161E2E" stroke="#2DD4BF" stroke-opacity="0.45"/>
+    <text x="87" y="153" text-anchor="middle" class="mono badge" fill="#99F6E4">claw_unread / open</text>
+  </g>
+
+  <!-- Persistent Main Thread -->
+  <g transform="translate(556, 108)">
+    <rect x="0" y="0" width="308" height="128" rx="11" fill="#6366F1" />
+    <text x="18" y="28" class="mono badge" fill="#C7D2FE">PERSISTENT COORDINATOR</text>
+    <text x="18" y="54" class="sans" font-size="18" font-weight="700" fill="#FFFFFF">Main Thread</text>
+    <text x="18" y="78" class="sans" font-size="12.5" fill="#E0E7FF">Reviews previews, opens chosen items,</text>
+    <text x="18" y="96" class="sans" font-size="12.5" fill="#E0E7FF">owns user replies, and delegates tasks.</text>
+    <text x="18" y="116" class="mono" font-size="11" fill="#C7D2FE">Durable Harness checkpoints · Shell review</text>
+  </g>
+
+  <!-- Async Worker Threads -->
+  <g transform="translate(556, 266)">
+    <rect x="0" y="0" width="146" height="98" rx="10" fill="#161E2E" stroke="#A78BFA" stroke-width="1.3"/>
+    <text x="14" y="24" class="mono badge" fill="#DDD6FE">ASYNC CHILD</text>
+    <text x="14" y="46" class="sans card-title">Worker Threads</text>
+    <text x="14" y="66" class="sans card-sub">Named Agents &amp;</text>
+    <text x="14" y="83" class="sans card-sub">dynamic models</text>
+  </g>
+
+  <!-- Fresh Scheduled Threads -->
+  <g transform="translate(718, 266)">
+    <rect x="0" y="0" width="146" height="98" rx="10" fill="#161E2E" stroke="#A78BFA" stroke-width="1.3"/>
+    <text x="14" y="24" class="mono badge" fill="#DDD6FE">ISOLATED CRON</text>
+    <text x="14" y="46" class="sans card-title">Fresh Threads</text>
+    <text x="14" y="66" class="sans card-sub">One Thread per run</text>
+    <text x="14" y="83" class="sans card-sub">Reports via Inbox</text>
+  </g>
+
+  <!-- Service Foundation strip inside Center Box -->
+  <line x1="316" y1="398" x2="864" y2="398" stroke="#334155" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="316" y="424" class="mono badge" fill="#94A3B8">NATIVE SERVICE EXECUTION</text>
+  <text x="316" y="446" class="sans card-sub">Service workers run tasks with checkpoint recovery, RBAC, and Usage &amp; Traces.</text>
+  <text x="316" y="466" class="sans card-sub">Every delivery, schedule occurrence, and worker links to its native Thread and Run.</text>
+
+  <!-- Right column: Shared Project Resources -->
+  <g transform="translate(936, 68)">
+    <!-- Persistent Environment -->
+    <rect x="0" y="0" width="228" height="86" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="16" width="8" height="54" rx="4" fill="#6366F1"/>
+    <text x="32" y="34" class="sans card-title">Persistent Environment</text>
+    <text x="32" y="54" class="sans card-sub">Docker / Linux sandbox</text>
+    <text x="32" y="72" class="mono card-sub">gh &amp; lark-cli provisioned</text>
+
+    <!-- Memory Space -->
+    <rect x="0" y="102" width="228" height="74" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="118" width="8" height="42" rx="4" fill="#6366F1"/>
+    <text x="32" y="136" class="sans card-title">Memory Space</text>
+    <text x="32" y="156" class="sans card-sub">Shared by Main &amp; workers</text>
+
+    <!-- Optional Browser -->
+    <rect x="0" y="192" width="228" height="74" rx="10" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+    <rect x="14" y="208" width="8" height="42" rx="4" fill="#A78BFA"/>
+    <text x="32" y="226" class="sans card-title">Optional Browser</text>
+    <text x="32" y="246" class="sans card-sub">Managed or CDP for Main</text>
+
+    <!-- Controlled HTTPS Egress -->
+    <rect x="0" y="282" width="228" height="86" rx="10" fill="#161E2E" stroke="#2DD4BF" stroke-width="1.2"/>
+    <rect x="14" y="298" width="8" height="54" rx="4" fill="#2DD4BF"/>
+    <text x="32" y="316" class="sans card-title">Controlled HTTPS Egress</text>
+    <text x="32" y="336" class="sans card-sub">Injects platform tokens at proxy</text>
+    <text x="32" y="354" class="sans card-sub">without exposing raw secrets</text>
+  </g>
+
+  <!-- Bottom strip: Operator Console -->
+  <rect x="36" y="514" width="1128" height="76" rx="12" fill="#161E2E" stroke="#334155" stroke-width="1.2"/>
+  <text x="58" y="544" class="mono badge" fill="#C7D2FE">A13N CONSOLE INTEGRATION</text>
+  <text x="58" y="568" class="sans card-sub">Manage multiple Claws per workspace · Inspect Overview, Deliveries, Connectors, Schedules, Settings, and native Threads &amp; Usage</text>
+  <rect x="942" y="534" width="202" height="36" rx="8" fill="#1E1B4B" stroke="#6366F1" stroke-opacity="0.4"/>
+  <text x="1043" y="557" text-anchor="middle" class="mono badge" fill="#C7D2FE">/apps/a13n.claw</text>
+
+  <!-- Connecting paths: Inbound -> Inbox -->
+  <path d="M 248 107 L 270 107 L 270 197 L 310 197" fill="none" stroke="#FB923C" stroke-width="2" marker-end="url(#arr-orange)"/>
+  <path d="M 248 203 L 270 203" fill="none" stroke="#FB923C" stroke-width="2"/>
+  <path d="M 248 299 L 270 299 L 270 197" fill="none" stroke="#FB923C" stroke-width="2"/>
+  <path d="M 248 395 L 270 395 L 270 197" fill="none" stroke="#FB923C" stroke-width="2"/>
+
+  <!-- Inbox -> Main Thread -->
+  <path d="M 490 172 L 550 172" fill="none" stroke="#2DD4BF" stroke-width="2.2" marker-end="url(#arr-teal)"/>
+  <text x="520" y="162" text-anchor="middle" class="mono edge-label">wake</text>
+
+  <!-- Main -> Workers & Fresh -->
+  <path d="M 629 236 L 629 260" fill="none" stroke="#A78BFA" stroke-width="2" marker-end="url(#arr-purple)"/>
+  <path d="M 791 236 L 791 260" fill="none" stroke="#A78BFA" stroke-width="2" marker-end="url(#arr-purple)"/>
+  <text x="640" y="253" class="mono edge-label">spawn</text>
+  <text x="802" y="253" class="mono edge-label">schedule</text>
+
+  <!-- Fresh Threads report back to Inbox -->
+  <path d="M 791 364 L 791 382 L 403 382 L 403 292" fill="none" stroke="#2DD4BF" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr-teal)"/>
+  <text x="480" y="376" text-anchor="middle" class="mono edge-label">claw_report</text>
+
+  <!-- Service -> Right Shared Project -->
+  <path d="M 864 172 L 906 172 L 906 111 L 930 111" fill="none" stroke="#6366F1" stroke-width="2" marker-end="url(#arr-indigo)"/>
+  <path d="M 906 172 L 906 207 L 930 207" fill="none" stroke="#6366F1" stroke-width="2" marker-end="url(#arr-indigo)"/>
+  <path d="M 906 207 L 906 297 L 930 297" fill="none" stroke="#A78BFA" stroke-width="1.8" marker-end="url(#arr-purple)"/>
+  <path d="M 906 297 L 906 393 L 930 393" fill="none" stroke="#2DD4BF" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+</svg>
