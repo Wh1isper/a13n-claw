@@ -590,6 +590,18 @@ def exercise_lifecycle(
     assert scheduled["thread_id"] != main["thread_id"]
     assert scheduled["session_id"]
     assert scheduled["run_id"] != main["id"]
+
+    next_occurrence = post(
+        f"{schedule_path}/trigger", {}, 200, headers={"Idempotency-Key": uuid4().hex}
+    )
+    assert next_occurrence["id"] != scheduled["id"]
+    assert next_occurrence["session_id"] == scheduled["session_id"]
+    assert next_occurrence["thread_id"] not in {scheduled["thread_id"], main["thread_id"]}
+    assert next_occurrence["run_id"] not in {scheduled["run_id"], main["id"]}
+    eventually(
+        lambda: read(f"/runs/{next_occurrence['run_id']}"),
+        lambda run: run["status"] == "completed",
+    )
     reports = eventually(
         lambda: read(f"{path}/deliveries"),
         lambda page: any(item.get("origin") == "worker" for item in page["items"]),
