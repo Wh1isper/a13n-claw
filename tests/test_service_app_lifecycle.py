@@ -57,7 +57,7 @@ def model_server():
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             tools = {tool["function"]["name"] for tool in body.get("tools", [])}
-            requests.append(tools)
+            requests.append((tools, body["messages"]))
             if "Native usage probe" in json.dumps(body["messages"]):
                 unbound_tools.append(tools)
             tool_results.extend(
@@ -292,6 +292,7 @@ def exercise_lifecycle(
             "config": {"model_api": "openai.chat_completions", "model_name": "scripted"},
         },
     )
+    assert model["pricing_mode"] == "catalog" and model["pricing"] is None
     agent = post(
         "/agents",
         {"name": "Test Agent", "config": {"model": model["key"], "user_questions": True}},
@@ -482,6 +483,18 @@ def exercise_lifecycle(
     assert main["session_id"] == overview["claw"]["main_session_id"]
     assert main["status"] == "completed", main.get("failure")
     assert main["agent_revision_id"] == claw["agent_revision_id"]
+    # Claw appends a transient Inbox preview to the outgoing request after tool results.
+    assert any(
+        "claw_schedule" in tools
+        and any(part["role"] == "tool" for part in messages)
+        and any(
+            part["role"] == "user"
+            and "Claw Inbox unread previews (source data):" in part["content"]
+            and message["content"] in part["content"]
+            for part in messages
+        )
+        for tools, messages in requests
+    )
 
     async def exercise_environment_hook():
         from a13n_claw.service_app.models import Claw
@@ -628,7 +641,7 @@ def exercise_lifecycle(
     assert observed["cli_update_state"] is None
     assert read(f"{path}/usage")[0]["usage"]["requests"] > 0
     assert all(
-        "claw_assign" not in tools and "claw_connector_reply" not in tools for tools in requests
+        "claw_assign" not in tools and "claw_connector_reply" not in tools for tools, _ in requests
     )
 
     replacement = post(
