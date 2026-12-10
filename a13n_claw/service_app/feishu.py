@@ -9,7 +9,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, cast
 from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
@@ -536,14 +536,21 @@ class LarkAdapter:
                 return
             payload = b"".join(part for part in fragments if part is not None)
             del self._fragments[headers["message_id"]]
+        started = time.monotonic_ns()
         code = 200
         callback_data = None
+        frame_type = headers.get("type")
         try:
-            if headers.get("type") == "card":
-                data = json.loads(payload)
-                header, event = data.get("header", {}), data.get("event", {})
+            data = json.loads(payload) if frame_type in ("event", "card") else {}
+            header = data.get("header", {})
+            kind = header.get("event_type")
+            # V2 card callbacks arrive in event frames and bypass the event allowlist.
+            if kind == "card.action.trigger" or frame_type == "card":
+                event = data.get("event", {})
                 action, context = event.get("action", {}), event.get("context", {})
-                value, operator = action.get("value", {}), event.get("operator", {})
+                value, operator = action.get("value"), event.get("operator", {})
+                if not isinstance(value, dict):
+                    value = {}
                 fields = (
                     value.get("card_id"),
                     value.get("token"),
@@ -553,14 +560,16 @@ class LarkAdapter:
                 )
                 accepted = False
                 if (
-                    header.get("event_type") == "card.action.trigger"
+                    kind == "card.action.trigger"
                     and header.get("app_id") == self.settings.app_id
                     and self._on_card is not None
                     and all(isinstance(item, str) and 0 < len(item) <= 256 for item in fields)
                 ):
                     try:
                         async with asyncio.timeout(2):
-                            accepted = await self._on_card(*fields)
+                            accepted = await self._on_card(
+                                *cast(tuple[str, str, str, str, str], fields)
+                            )
                     except TimeoutError:
                         pass
                 callback_data = {
@@ -571,12 +580,8 @@ class LarkAdapter:
                         else "Retry not confirmed. Check the Run.",
                     }
                 }
-            elif headers.get("type") == "event":
-                data = json.loads(payload)
-                kind = data.get("header", {}).get("event_type")
-                if kind not in self.settings.event_types:
-                    message = None
-                elif kind == "im.message.receive_v1":
+            elif frame_type == "event" and kind in self.settings.event_types:
+                if kind == "im.message.receive_v1":
                     message = normalize_message(
                         data,
                         connection=self.connection_id,
@@ -598,6 +603,8 @@ class LarkAdapter:
         if callback_data is not None:
             response["data"] = base64.b64encode(json.dumps(callback_data).encode()).decode()
         frame.payload = json.dumps(response).encode()
+        elapsed_ms = (time.monotonic_ns() - started) // 1_000_000
+        frame.headers.add(key="biz_rt", value=str(elapsed_ms))
         await socket.send(frame.SerializeToString())
 
     async def close(self) -> None:
