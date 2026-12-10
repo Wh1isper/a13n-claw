@@ -15,12 +15,12 @@ def project(requirement="a13n-service>=0.9.0,<0.10.0"):
 
 def test_release_version_matches_minor_line(tmp_path):
     source = Path("pyproject.toml").read_text()
-    for release, expected in (("0.13.0", "0.13.0"), ("0.13.0-rc.1", "0.13.0rc1")):
+    for release, expected in (("0.17.0", "0.17.0"), ("0.17.0-rc.1", "0.17.0rc1")):
         path = tmp_path / "pyproject.toml"
         path.write_text(source)
         prepare_release.prepare(path, release)
         assert loads(path.read_text())["project"]["version"] == expected
-    for release in ("0.12.0", "0.14.0", "0.0.0", "0.13.0-rc.0"):
+    for release in ("0.16.0", "0.18.0", "0.0.0", "0.17.0-rc.0"):
         path = tmp_path / "pyproject.toml"
         path.write_text(source)
         with pytest.raises(ValueError):

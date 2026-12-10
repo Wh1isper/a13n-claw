@@ -813,6 +813,7 @@ def exercise_lifecycle(
         lambda run: run["sealed_at"],
     )
     assert browser_run["browser_binding"]["browser_id"] == browser["id"]
+    assert browser_run["browser_bindings"] == [browser_run["browser_binding"]]
     assert browser_run["environment_mounts"][0]["environment_id"] == replacement["id"]
     for thread_id in (main["thread_id"],):
         assert read(f"/threads/{thread_id}/browser")["browser_id"] == browser["id"]
@@ -1043,8 +1044,13 @@ def exercise_lifecycle(
     assert read(path)["project"]["browser"] is None
     for thread_id in (main["thread_id"],):
         assert read(f"/threads/{thread_id}/browser") is None
-    assert read(f"/runs/{main['id']}")["browser_binding"] is None
-    assert read(f"/runs/{next_run['id']}")["browser_binding"]["browser_id"] == browser["id"]
+    # Detaching the Project Browser changes the Thread, not either frozen Run snapshot.
+    original_snapshot = read(f"/runs/{main['id']}")
+    assert original_snapshot["browser_binding"] is None
+    assert original_snapshot["browser_bindings"] == []
+    bound_snapshot = read(f"/runs/{next_run['id']}")
+    assert bound_snapshot["browser_binding"]["browser_id"] == browser["id"]
+    assert bound_snapshot["browser_bindings"] == [bound_snapshot["browser_binding"]]
 
     synced = post(f"{path}/agent-revision/sync", {}, 200)
     assert synced["agent_revision_id"] != claw["agent_revision_id"]

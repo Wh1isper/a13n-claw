@@ -44,7 +44,7 @@ The stack runs A13n Service with Claw installed, Console, PostgreSQL, and Redis,
 
 ### Add to an existing A13n Service
 
-Replace the Service container image with `ghcr.io/wh1isper/a13n-claw:<version>` matching your A13n Service minor line (for example, Claw `0.13.x` with Service `>=0.13.1,<0.14.0`), or install the wheel alongside `a13n-service`:
+Replace the Service container image with `ghcr.io/wh1isper/a13n-claw:<version>` matching your A13n Service minor line (for example, Claw `0.17.x` with Service `>=0.17.0,<0.18.0`), or install the wheel alongside `a13n-service`:
 
 ```bash
 uv pip install a13n-claw

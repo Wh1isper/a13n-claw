@@ -134,9 +134,6 @@ def test_dynamic_spawn_cannot_remove_claw_guard():
 
     metadata = HarnessToolMetadata(
         tool_id="subagents.spawn",
-        effects=frozenset({"write"}),
-        credential_audiences=(),
-        idempotency="provider_key",
         output_policy=ToolOutputPolicy(
             max_inline_bytes=4096, max_output_bytes=4096, overflow="truncate"
         ),
