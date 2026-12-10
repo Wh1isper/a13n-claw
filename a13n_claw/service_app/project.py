@@ -155,7 +155,10 @@ async def rebind(
                     },
                 ) from error
             raise
-        environment_id, browser_id = result.environment_id, result.browser_id
+        environment_id = result.environment_id
+        # Multiple native bindings have no singular projection; keep the Project Browser.
+        if len(result.browser_ids) <= 1:
+            browser_id = result.browser_id
     elif environment_template_id is not None:
         environment_id = await reserve_environment(
             session, runtime, account, scope, environment_template_id, claw.name, claw.id

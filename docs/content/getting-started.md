@@ -19,16 +19,16 @@ Open `http://127.0.0.1:8080` and create your administrator account. The Claw ima
 
 ## Option 2: Add Claw to an existing A13n Service
 
-Claw and A13n Service share a minor compatibility line (for example, `a13n-claw 0.13.x` pairs with `a13n-service >=0.13.1,<0.14.0`).
+Claw and A13n Service share a minor compatibility line (for example, `a13n-claw 0.17.x` pairs with `a13n-service >=0.17.0,<0.18.0`).
 
 - **Container deployments:** Replace your `ghcr.io/converge-ai-labs/a13n-service` image with `ghcr.io/wh1isper/a13n-claw:<version>` matching your Service minor line, keeping the same PostgreSQL, Redis, object storage, and `A13N_ENCRYPTION__KEY_FILE` configuration.
 - **Python installations:** Install the wheel into the same environment as `a13n-service`:
 
 ```bash
-uv pip install "a13n-claw>=0.13.0,<0.14.0"
+uv pip install "a13n-claw>=0.17.0,<0.18.0"
 ```
 
-After restarting Service, sign in as an organization administrator and enable **Claw** under **Organization settings → Apps**.
+If you are also upgrading Service, follow the [upgrade procedure](./operations.md#upgrading-a13n-service-and-claw) before restarting. After restarting Service, sign in as an organization administrator and enable **Claw** under **Organization settings → Apps**.
 
 ## Prepare workspace prerequisites
 
