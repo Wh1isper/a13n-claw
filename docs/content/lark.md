@@ -16,8 +16,9 @@ In the Feishu or Lark Open Platform developer console:
    - `im.chat.member.bot.added_v1` (optional)
    - `im.chat.member.user.added_v1` (optional)
    - `drive.notice.comment_add_v1` (optional, for Drive document comments)
-4. Publish an app version so permissions and event subscriptions take effect.
-5. Copy the **App ID**, **App Secret**, and the bot's **`open_id`**.
+4. To enable the **Retry** button on failure cards, open **Events & Callbacks → Callback Configuration**, select **Receive callbacks through persistent connection (Long connection)**, and subscribe to `card.action.trigger`.
+5. Publish an app version so permissions, event subscriptions, and callback subscriptions take effect.
+6. Copy the **App ID**, **App Secret**, and the bot's **`open_id`**.
 
 ## 2. Add the connector in Claw
 

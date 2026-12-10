@@ -46,6 +46,7 @@ def card_body(
     reasons = {
         "usage_limit_exceeded": "The model request limit was reached.",
         "model_call_unknown": "The configured model was unavailable.",
+        "model_recovery_exhausted": "The model provider failed repeatedly.",
         "provider_endpoint_denied": "The model provider endpoint was not allowed.",
         "environment_unavailable": "The execution environment was unavailable.",
         "lease_expired": "The worker stopped responding.",
