@@ -28,7 +28,7 @@ Use [Console](./console.md) to trace any issue from arrival to execution:
 
 ## Upgrading A13n Service and Claw
 
-Claw and A13n Service share a minor compatibility line (for example, Claw `0.17.x` runs on Service `>=0.17.0,<0.18.0`).
+Claw and A13n Service share a minor compatibility line (for example, Claw `0.19.x` runs on Service `>=0.19.0,<0.20.0`).
 
 - Upgrade the container image (or wheel pair) to matching minor versions. Service applies Claw's AppDatabase migrations automatically on `all` or `control` startup.
 - **Upgrading across Service 0.16:** Use a maintenance window for the ordered Browser binding migration (`e098f5597208`). Close admission, drain active Runs, and stop all old `all`, `control`, and `worker` replicas before running the target version's migration. The migration changes the Thread–Browser primary key; pre-0.16 replicas assume one Browser row per Thread. Start only target-version replicas after migration.

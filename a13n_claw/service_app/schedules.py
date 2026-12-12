@@ -270,7 +270,7 @@ async def start_fresh(
         options=await main_thread.options(session, claw, agent, role="scheduled"),
         session_id=claw.schedule_session_id,
         environments=main_thread.project_mounts(claw),
-        browser_binding=main_thread.project_browser(claw),
+        browser_bindings=main_thread.project_browsers(claw),
     )
     thread, receipt = await app_threads.create_thread_in_transaction(
         session,

@@ -309,7 +309,12 @@ def test_initial_configuration_maps_policy_conflict_to_service_error():
         base = SessionConfiguration.model_validate({"egress_mode": "deny"})
         with pytest.raises(ServiceError) as error:
             await initial_configuration(Session(), SimpleNamespace(id="claw"), base)
-        assert error.value.details["reason"] == "connector_egress_policy_conflict"
+        assert error.value.code == "invalid_argument"
+        assert error.value.details == {
+            "fields": [
+                {"field": "session_configuration", "reason": "connector_egress_policy_conflict"}
+            ]
+        }
 
     asyncio.run(run())
 

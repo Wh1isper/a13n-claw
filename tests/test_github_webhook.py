@@ -247,7 +247,6 @@ def test_native_webhook(monkeypatch, tmp_path):
                 "/api/v1/auth/bootstrap",
                 json={
                     "email": "webhook@example.com",
-                    "name": "Admin",
                     "password": "claw-test-password",
                 },
             )
