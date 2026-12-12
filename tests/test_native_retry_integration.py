@@ -208,7 +208,7 @@ def exercise_retry(client, model_url, retry_entered, release_retry, scripted, mo
 
     auth = post(
         "/auth/bootstrap",
-        {"email": "admin@example.com", "name": "Admin", "password": "claw-test-password"},
+        {"email": "admin@example.com", "password": "claw-test-password"},
         200,
     )
     client.headers["X-CSRF-Token"] = auth["csrf_token"]
@@ -488,7 +488,7 @@ def exercise_retry(client, model_url, retry_entered, release_retry, scripted, mo
         )
         == replacement["id"]
     )
-    assert child["browser_binding"] is None
+    assert child["browser_bindings"] == []
     assert any("spawn_subagent" in tools for tools in scripted["tools"])
     assert all(
         "claw_assign" not in tools and "claw_connector_reply" not in tools

@@ -305,10 +305,10 @@ def project_mounts(
     )
 
 
-def project_browser(claw: Claw) -> BrowserBinding | None:
+def project_browsers(claw: Claw) -> list[BrowserBinding]:
     if claw.browser_id is None:
-        return None
-    return BrowserBinding(browser_id=claw.browser_id, tab_access="global")
+        return []
+    return [BrowserBinding(browser_id=claw.browser_id, tab_access="global")]
 
 
 async def options(
@@ -590,7 +590,7 @@ async def _wake(
         **message.model_dump(),
         session=project_session(claw, f"{claw.name} · Main"),
         environments=project_mounts(claw, await egress.initial_configuration(session, claw, base)),
-        browser_binding=project_browser(claw),
+        browser_bindings=project_browsers(claw),
     )
     created_thread, receipt = await app_threads.create_thread_in_transaction(
         session, runtime, admission, workspace.id, body, request_key=f"claw:first:{claw.id}"

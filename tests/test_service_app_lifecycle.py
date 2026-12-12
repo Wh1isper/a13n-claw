@@ -262,7 +262,7 @@ def exercise_lifecycle(
 
     auth = post(
         "/auth/bootstrap",
-        {"email": "admin@example.com", "name": "Admin", "password": "claw-test-password"},
+        {"email": "admin@example.com", "password": "claw-test-password"},
         200,
     )
     client.headers["X-CSRF-Token"] = auth["csrf_token"]
@@ -793,7 +793,8 @@ def exercise_lifecycle(
         "a13n.claw",
         {"claw_id": claw["id"]},
     )
-    assert read(f"/threads/{main['thread_id']}/browser")["browser_id"] == reserved_id
+    browsers_path = f"/threads/{main['thread_id']}/browsers"
+    assert [item["browser_id"] for item in read(browsers_path)["items"]] == [reserved_id]
     browser = post("/browsers", {"name": "Project Browser", "provider_id": provider["id"]})
     assert browser["status"] == "reserved"
     attached = client.patch(update_url, json={"browser_id": browser["id"]})
@@ -812,11 +813,10 @@ def exercise_lifecycle(
         lambda: read(f"/runs/{browser_occurrence['run_id']}"),
         lambda run: run["sealed_at"],
     )
-    assert browser_run["browser_binding"]["browser_id"] == browser["id"]
-    assert browser_run["browser_bindings"] == [browser_run["browser_binding"]]
+    assert [item["browser_id"] for item in browser_run["browser_bindings"]] == [browser["id"]]
+    assert browser_run["browser_bindings"][0]["tab_access"] == "global"
     assert browser_run["environment_mounts"][0]["environment_id"] == replacement["id"]
-    for thread_id in (main["thread_id"],):
-        assert read(f"/threads/{thread_id}/browser")["browser_id"] == browser["id"]
+    assert [item["browser_id"] for item in read(browsers_path)["items"]] == [browser["id"]]
     detached = client.patch(update_url, json={"browser_id": None})
     assert detached.status_code == 200, detached.text
     reattached = client.patch(update_url, json={"browser_id": browser["id"]})
@@ -1037,20 +1037,15 @@ def exercise_lifecycle(
         for mount in next_run["environment_mounts"]
     )
 
-    assert next_run["browser_binding"]["browser_id"] == browser["id"]
+    assert [item["browser_id"] for item in next_run["browser_bindings"]] == [browser["id"]]
     assert read(path)["project"]["cli_update_state"] == "succeeded"
     detached = client.patch(update_url, json={"browser_id": None})
     assert detached.status_code == 200, detached.text
     assert read(path)["project"]["browser"] is None
-    for thread_id in (main["thread_id"],):
-        assert read(f"/threads/{thread_id}/browser") is None
+    assert read(browsers_path)["items"] == []
     # Detaching the Project Browser changes the Thread, not either frozen Run snapshot.
-    original_snapshot = read(f"/runs/{main['id']}")
-    assert original_snapshot["browser_binding"] is None
-    assert original_snapshot["browser_bindings"] == []
-    bound_snapshot = read(f"/runs/{next_run['id']}")
-    assert bound_snapshot["browser_binding"]["browser_id"] == browser["id"]
-    assert bound_snapshot["browser_bindings"] == [bound_snapshot["browser_binding"]]
+    assert read(f"/runs/{main['id']}")["browser_bindings"] == []
+    assert read(f"/runs/{next_run['id']}")["browser_bindings"] == next_run["browser_bindings"]
 
     synced = post(f"{path}/agent-revision/sync", {}, 200)
     assert synced["agent_revision_id"] != claw["agent_revision_id"]
