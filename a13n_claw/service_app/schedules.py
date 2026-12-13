@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 
 from a13n_service.app_sdk import schedules as app_schedules
 from a13n_service.app_sdk import threads as app_threads
-from a13n_service.infra.cursors import keyset_page, query_owner
+from a13n_service.infra.cursors import encode, keyset_page, query_owner
 from a13n_service.infra.db import now, short_session, transaction
 from a13n_service.infra.errors import ServiceError, conflict, invalid, not_found
 from a13n_service.resources.agents.tables import AgentRow
@@ -30,17 +31,20 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from . import inbox, main_thread
-from .models import APP_ID, Claw, Occurrence, Schedule, claw_context
+from . import inbox, main_thread, tool_output
+from .models import APP_ID, Claw, Delivery, Occurrence, Schedule, claw_context
 
 if TYPE_CHECKING:
     from a13n_service.runs.runtime import Runtime
 
 
+MAX_PROMPT_CHARS = 32000
+
+
 class ScheduleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=128)
-    prompt: str = Field(min_length=1, max_length=32000)
+    prompt: str = Field(min_length=1, max_length=MAX_PROMPT_CHARS)
     target: Literal["main", "fresh"] = "main"
     rule: CronSchedule | OnceSchedule = Field(discriminator="type")
     lateness_seconds: int = Field(default=300, ge=60, le=86400)
@@ -59,6 +63,29 @@ class ScheduleView(BaseModel):
     enabled: bool
     deleted_at: datetime | None
     created_at: datetime
+
+
+class ScheduleSummary(BaseModel):
+    id: str
+    name: str
+    target: Literal["main", "fresh"]
+    cron: str | None
+    timezone: str
+    lateness_seconds: int
+    next_at: datetime | None
+    enabled: bool
+    created_at: datetime
+    prompt_length: int
+    prompt_preview: str
+
+    @classmethod
+    def from_schedule(cls, row: Schedule) -> ScheduleSummary:
+        metadata = ScheduleView.model_validate(row).model_dump(exclude={"prompt", "deleted_at"})
+        return cls(
+            **metadata,
+            prompt_length=len(row.prompt),
+            prompt_preview=tool_output.preview(" ".join(row.prompt.split()), 200),
+        )
 
 
 class OccurrenceView(BaseModel):
@@ -136,7 +163,7 @@ def schedule_rule(
 class ScheduleEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=128)
-    prompt: str = Field(min_length=1, max_length=32000)
+    prompt: str = Field(min_length=1, max_length=MAX_PROMPT_CHARS)
     rule: CronSchedule | OnceSchedule | None = Field(default=None, discriminator="type")
     target: Literal["main", "fresh"] | None = None
     lateness_seconds: int = Field(ge=60, le=86400)
@@ -144,6 +171,13 @@ class ScheduleEdit(BaseModel):
 
 async def edit(session: AsyncSession, claw: Claw, schedule_id: str, body: ScheduleEdit) -> Schedule:
     row = await find_schedule(session, claw, schedule_id)
+    return await apply_edit(session, claw, row, body)
+
+
+async def apply_edit(
+    session: AsyncSession, claw: Claw, row: Schedule, body: ScheduleEdit
+) -> Schedule:
+    """Apply a validated edit to the row already loaded under the Claw lock."""
     if body.target == "fresh" and claw.environment_id is None:
         raise conflict("claw", claw.id, "project_environment_required")
     if row.target == "fresh" and body.target == "main" and await settle(session, row.id):
@@ -175,26 +209,105 @@ async def remove(session: AsyncSession, claw: Claw, schedule_id: str) -> None:
         row.enabled, row.next_at, row.deleted_at = False, None, await now(session)
 
 
+_SCHEDULE_CURSOR = "claw_schedule"
+_OCCURRENCE_CURSOR = "claw_occurrence"
+
+
+def _schedule_owner(claw: Claw, target: str | None, enabled: bool | None, query: str | None) -> str:
+    # Existing HTTP cursors only bind the Claw and target.
+    if enabled is None and query is None:
+        return query_owner(claw.id, target)
+    return query_owner(claw.id, target, enabled, query)
+
+
+def schedule_cursor(
+    row: Schedule, claw: Claw, target: str | None, enabled: bool | None, query: str | None
+) -> str:
+    return encode(
+        _SCHEDULE_CURSOR,
+        _schedule_owner(claw, target, enabled, query),
+        row.created_at.isoformat(),
+        row.id,
+    )
+
+
 async def list_schedules(
     session: AsyncSession,
     claw: Claw,
     cursor: str | None,
     limit: int,
     target: Literal["main", "fresh"] | None = None,
-):
-    query = select(Schedule).where(Schedule.claw_id == claw.id, Schedule.deleted_at.is_(None))
+    *,
+    enabled: bool | None = None,
+    query: str | None = None,
+) -> tuple[Sequence[Schedule], str | None]:
+    statement = select(Schedule).where(Schedule.claw_id == claw.id, Schedule.deleted_at.is_(None))
     if target is not None:
-        query = query.where(Schedule.target == target)
+        statement = statement.where(Schedule.target == target)
+    if enabled is not None:
+        statement = statement.where(Schedule.enabled == enabled)
+    if query is not None:
+        statement = statement.where(
+            or_(
+                Schedule.name.icontains(query, escape="\\", autoescape=True),
+                Schedule.prompt.icontains(query, escape="\\", autoescape=True),
+            )
+        )
     return await keyset_page(
         session,
-        query,
+        statement,
         (Schedule.created_at, Schedule.id),
-        kind="claw_schedule",
-        owner=query_owner(claw.id, target),
+        kind=_SCHEDULE_CURSOR,
+        owner=_schedule_owner(claw, target, enabled, query),
         cursor=cursor,
         limit=limit,
         newest_first=True,
     )
+
+
+def occurrence_cursor(item: OccurrenceView) -> str:
+    return encode(_OCCURRENCE_CURSOR, item.schedule_id, item.scheduled_at.isoformat(), item.id)
+
+
+async def list_occurrences(
+    session: AsyncSession, claw: Claw, schedule_id: str, *, cursor: str | None, limit: int
+) -> tuple[list[OccurrenceView], str | None]:
+    await find_schedule(session, claw, schedule_id, include_deleted=True)
+    rows, next_cursor = await keyset_page(
+        session,
+        select(Occurrence).where(Occurrence.schedule_id == schedule_id),
+        (Occurrence.scheduled_at, Occurrence.id),
+        kind=_OCCURRENCE_CURSOR,
+        owner=schedule_id,
+        cursor=cursor,
+        limit=limit,
+        newest_first=True,
+    )
+    item_ids = {row.item_id for row in rows if row.item_id is not None}
+    links = (
+        dict(
+            (
+                await session.execute(
+                    select(Delivery.item_id, Delivery.id).where(
+                        Delivery.claw_id == claw.id,
+                        Delivery.item_id.in_(item_ids),
+                        Delivery.status == "accepted",
+                        Delivery.created_at >= await now(session) - inbox.HISTORY_AGE,
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if item_ids
+        else {}
+    )
+    return [
+        OccurrenceView.model_validate(row).model_copy(
+            update={"delivery_id": links.get(row.item_id)}
+        )
+        for row in rows
+    ], next_cursor
 
 
 async def find_schedule(

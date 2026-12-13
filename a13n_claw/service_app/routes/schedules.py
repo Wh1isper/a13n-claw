@@ -3,22 +3,16 @@
 from hashlib import sha256
 from typing import Annotated, Literal
 
-from a13n_service.infra.cursors import keyset_page
-from a13n_service.infra.db import now, short_session, transaction
+from a13n_service.infra.db import short_session, transaction
 from a13n_service.runs.requests import CurrentRuntime
 from a13n_service.tenancy.access import workspace_scope
 from a13n_service.tenancy.app_plugins import app_router
 from a13n_service.tenancy.requests import Actor, WorkspaceId
 from fastapi import Header
 from pydantic import BaseModel
-from sqlalchemy import select
 
-from .. import inbox, main_thread, schedules
-from ..models import (
-    APP_ID,
-    Delivery,
-    Occurrence,
-)
+from .. import main_thread, schedules
+from ..models import APP_ID
 from .common import PageSize, ResourceId, get_claw, lock_active_claw, prepare_claw_admission
 
 router = app_router(APP_ID)
@@ -171,42 +165,7 @@ async def occurrences(
 ) -> dict:
     async with short_session(runtime.storage) as session:
         claw = await get_claw(session, workspace_id, claw_id)
-        await schedules.find_schedule(session, claw, schedule_id, include_deleted=True)
-        rows, next_cursor = await keyset_page(
-            session,
-            select(Occurrence).where(Occurrence.schedule_id == schedule_id),
-            (Occurrence.scheduled_at, Occurrence.id),
-            kind="claw_occurrence",
-            owner=schedule_id,
-            cursor=cursor,
-            limit=limit,
-            newest_first=True,
+        items, next_cursor = await schedules.list_occurrences(
+            session, claw, schedule_id, cursor=cursor, limit=limit
         )
-        item_ids = {row.item_id for row in rows if row.item_id is not None}
-        links = (
-            dict(
-                (
-                    await session.execute(
-                        select(Delivery.item_id, Delivery.id).where(
-                            Delivery.claw_id == claw.id,
-                            Delivery.item_id.in_(item_ids),
-                            Delivery.status == "accepted",
-                            Delivery.created_at >= await now(session) - inbox.HISTORY_AGE,
-                        )
-                    )
-                )
-                .tuples()
-                .all()
-            )
-            if item_ids
-            else {}
-        )
-        return {
-            "items": [
-                schedules.OccurrenceView.model_validate(row).model_copy(
-                    update={"delivery_id": links.get(row.item_id)}
-                )
-                for row in rows
-            ],
-            "next_cursor": next_cursor,
-        }
+        return {"items": items, "next_cursor": next_cursor}
