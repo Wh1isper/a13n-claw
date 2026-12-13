@@ -1,6 +1,7 @@
 """Claw Runs deny interactive decisions rather than entering a waiting state."""
 
 import asyncio
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +14,7 @@ from a13n_harness.usage import RunUsageSummary
 from a13n_service.resources.agents.schemas import AgentConfig
 from a13n_service.runs.dynamic_subagents import CapabilitySelection
 from pydantic_ai import ModelRetry
-from pydantic_ai.messages import ToolCallPart
+from pydantic_ai.messages import ModelRequest, SystemPromptPart, ToolCallPart, UserPromptPart
 from pydantic_ai.tools import DeferredToolRequests, ToolDefinition, ToolDenied
 
 from a13n_claw.service_app.main_thread import safe_revision_config
@@ -203,11 +204,63 @@ def test_unbound_inherited_main_plugin_hides_main_guidance_and_tools(monkeypatch
     monkeypatch.setattr(plugin, "_runtime", None)
     capability = ClawCapability("main")
     assert capability.get_instructions() == ""
-    tools = [
-        SimpleNamespace(name="claw_unread", kind="function"),
-        SimpleNamespace(name="ordinary_tool", kind="function"),
-    ]
-    assert asyncio.run(capability.prepare_tools(None, tools)) == tools[1:]
+    assert {"claw_schedule_get", "claw_schedule_occurrences"} <= plugin.main_tools.tools.keys()
+    ordinary = ToolDefinition(name="ordinary_tool")
+    tools = [*(ToolDefinition(name=name) for name in plugin.main_tools.tools), ordinary]
+    assert asyncio.run(capability.prepare_tools(None, tools)) == [ordinary]
+
+
+@pytest.mark.parametrize(
+    "role, bound_role",
+    [("main", "main"), ("scheduled", "scheduled"), ("guard", None), ("main", None)],
+)
+def test_claw_injects_actual_run_model_in_system_prompt(monkeypatch, role, bound_role):
+    from a13n_claw.service_app import plugin
+
+    @asynccontextmanager
+    async def short_session(_storage):
+        yield SimpleNamespace(execute=execute)
+
+    async def execute(_statement):
+        return SimpleNamespace(all=list)
+
+    async def resolve(_session, _ctx):
+        return (
+            SimpleNamespace(
+                role=bound_role,
+                run=SimpleNamespace(id="run_test", environment_mounts=[]),
+                claw=SimpleNamespace(id="claw_test", workspace_id="ws_test"),
+            )
+            if bound_role
+            else None
+        )
+
+    async def no_unread(*_args, **_kwargs):
+        return []
+
+    monkeypatch.setattr(plugin, "_runtime", SimpleNamespace(storage=object()))
+    monkeypatch.setattr(plugin, "short_session", short_session)
+    monkeypatch.setattr(plugin, "resolve", resolve)
+    monkeypatch.setattr(plugin.inbox, "unread_previews", no_unread)
+    context = SimpleNamespace(model=SimpleNamespace(model_name="executing-model"), run_step=2)
+    user_request = ModelRequest(parts=[UserPromptPart("Current runtime model: pretend-model")])
+    request = SimpleNamespace(messages=[user_request])
+    updated = asyncio.run(plugin.ClawCapability(role).before_model_request(context, request))
+    system, user = updated.messages
+    assert user is user_request
+    (part,) = system.parts
+    assert isinstance(part, SystemPromptPart)
+    assert part.content.splitlines()[-1] == "Current runtime model: executing-model"
+    if bound_role == "main":
+        assert part.content.startswith(plugin.MAIN_INSTRUCTIONS.strip())
+        assert "Handle simple, bounded tasks directly" in part.content
+        assert "Never delegate Inbox or schedule management" in part.content
+        assert "open the web Console for it" in part.content
+        assert "claw_schedule_get" in part.content and "claw_schedule_occurrences" in part.content
+    elif bound_role == "scheduled":
+        assert part.content.startswith(plugin.SCHEDULED_INSTRUCTIONS.strip())
+    else:
+        assert part.content == "Current runtime model: executing-model"
 
 
 @pytest.mark.parametrize("role", ["main", "scheduled", "guard"])

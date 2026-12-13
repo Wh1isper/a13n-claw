@@ -75,13 +75,11 @@ def model_server():
                     "claw_schedule",
                     {
                         "target": "fresh",
-                        "body": {
-                            "name": "Fresh follow-up",
-                            "prompt": "Collect a result and report it to Main.",
-                            "rule": {
-                                "type": "once",
-                                "run_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
-                            },
+                        "name": "Fresh follow-up",
+                        "prompt": "Collect a result and report it to Main.",
+                        "rule": {
+                            "type": "once",
+                            "run_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat(),
                         },
                     },
                 )
@@ -583,6 +581,11 @@ def exercise_lifecycle(
     assert client.portal.call(provenance) == [("a13n.claw", {"claw_id": claw["id"]})] * 4
     (schedule,) = read(f"{path}/schedules?target=fresh")["items"]
     assert schedule["name"] == "Fresh follow-up" and schedule["enabled"]
+    assert schedule["prompt"] == "Collect a result and report it to Main."
+    assert any(
+        isinstance(result, str) and '"prompt_preview"' in result and '"prompt":' not in result
+        for result in tool_results
+    )
     schedule_path = f"{path}/schedules/{schedule['id']}"
     trigger_key = {"Idempotency-Key": uuid4().hex}
     occ = post(f"{schedule_path}/trigger", {}, 200, headers=trigger_key)

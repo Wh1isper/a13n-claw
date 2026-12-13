@@ -25,6 +25,15 @@ From the **Schedules** tab in Console, you can edit prompts, timings, targets, a
 
 Open any schedule row to inspect its occurrence history—including scheduled time, admission status, lateness, and direct links to the exact native **Thread** and **Run**.
 
+### Manage schedules from Main
+
+1. Call `claw_schedules` to find the schedule ID. The list includes the next fire time and a short prompt preview. Filter by `enabled`, `target`, or `query` (a case-insensitive substring of the name or prompt). For another page, pass `next_cursor` with the same filters.
+2. Call `claw_schedule_get(schedule_id)` for the exact prompt. If the prompt spans multiple pages, call again with `prompt_offset` set to `next_prompt_offset` until that value is `null`.
+3. Call `claw_schedule_update` with the schedule ID and only the fields you want to change. For a small change in a long prompt, pass `prompt_edits` instead of `prompt`, for example `[{"old": "Send a weekly summary", "new": "Send a weekly summary with source links"}]`. Edits run in order. Use a unique `old` match or set `replace_all` explicitly.
+4. Call `claw_schedule_occurrences(schedule_id)` to inspect recent run and delivery outcomes. Pass `next_cursor` to read older history, including after a schedule is deleted.
+
+Use `claw_schedule` to create a schedule with `name`, `prompt`, and `rule` plus optional `target` and `lateness_seconds`. Create, update, and pause or resume all return a compact summary. Use `claw_schedule_get` when you need the exact prompt after a change.
+
 ### Resource binding behavior
 
 - **Fresh Threads** resolve the Claw's current Project Environment and optional Browser at each firing, so rebinding Project resources applies automatically to later occurrences while earlier Runs retain their original captures.
