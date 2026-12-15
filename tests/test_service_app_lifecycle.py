@@ -21,6 +21,7 @@ from a13n_harness.environment.models import (
 )
 from a13n_harness.environment.operations import EnvironmentOperations
 from a13n_service.app import build_app
+from a13n_service.app_definitions import AppDefinition, InstalledApp, discover_apps
 from a13n_service.infra.db import short_session, transaction
 from a13n_service.infra.errors import ServiceError
 from a13n_service.migrations.scratch import scratch_database
@@ -44,6 +45,8 @@ from a13n_claw.service_app import (
     supervisor,
 )
 from a13n_claw.service_app.models import InboxItem, Occurrence, Schedule
+
+PROVIDER_APP_ID = "test.providers"
 
 
 @pytest.fixture
@@ -228,7 +231,30 @@ def test_first_setup_and_native_runs(monkeypatch, tmp_path, model_server):
                 "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
             }
         )
-        app = build_app(role="all", settings=settings)
+        # Browser provider assembly uses POSIX-only fcntl. Load these fixtures only at runtime.
+        from a13n_service.providers.browser.builtins import builtins
+        from a13n_service.providers.environments.docker.definition import DOCKER
+
+        browserbase = next(
+            item for item in builtins(settings.browsers) if item.type == "browserbase"
+        )
+        providers = AppDefinition(
+            app_id=PROVIDER_APP_ID,
+            name="Test Providers",
+            providers=(
+                replace(
+                    DOCKER,
+                    type="test_environment",
+                    execution=replace(DOCKER.execution, type="test_environment"),
+                ),
+                replace(browserbase, type="test_browser"),
+            ),
+        )
+        app = build_app(
+            role="all",
+            settings=settings,
+            apps=(*discover_apps(), InstalledApp(providers, PROVIDER_APP_ID, "1")),
+        )
         with TestClient(app, base_url=origin, headers={"Origin": origin}) as client:
             exercise_lifecycle(
                 client,
@@ -241,6 +267,45 @@ def test_first_setup_and_native_runs(monkeypatch, tmp_path, model_server):
             )
         assert maintenance[0] is False and maintenance[-1] is True
         assert maintenance.count(True) == 1
+
+
+def exercise_disabled_project_providers(client, read, post, org, base, config, provider_body):
+    apps = f"/api/v1/organizations/{org}/app-plugins"
+
+    def enable_provider_app(enabled):
+        listing = client.get(apps)
+        changed = client.put(
+            f"{apps}/{PROVIDER_APP_ID}",
+            json={"enabled": enabled},
+            headers={"If-Match": listing.headers["ETag"]},
+        )
+        assert changed.status_code == 200, changed.text
+
+    enable_provider_app(True)
+    provider = post(
+        "/environment-providers", {"name": "App Environment", "type": "test_environment"}
+    )
+    template = post(
+        "/environment-templates", {"name": "App template", "provider_id": provider["id"]}
+    )
+    browser = post("/browser-providers", {**provider_body, "type": "test_browser"})
+    resources = (
+        ("template", "environment_template_id", template["id"]),
+        ("browser_provider", "browser_provider_id", browser["id"]),
+    )
+    for choice, _, identifier in resources:
+        assert identifier in {
+            item["id"] for item in read(f"{base}/project-resources/{choice}")["items"]
+        }
+
+    enable_provider_app(False)
+    for choice, field, identifier in resources:
+        assert identifier not in {
+            item["id"] for item in read(f"{base}/project-resources/{choice}")["items"]
+        }
+        refused = post(f"{base}/claws", {**config, field: identifier}, 422)
+        assert refused["error"]["code"] == "disabled"
+        assert refused["error"]["details"]["app_id"] == PROVIDER_APP_ID
 
 
 def exercise_lifecycle(
@@ -322,6 +387,7 @@ def exercise_lifecycle(
         "config": {"project_id": "test-project"},
         "credential": {"api_key": "fixture-not-a-secret"},
     }
+    exercise_disabled_project_providers(client, read, post, org, base, config, provider_body)
     provider = post("/browser-providers", provider_body)
     disabled_provider = post(
         "/browser-providers", {**provider_body, "name": "Disabled", "enabled": False}
