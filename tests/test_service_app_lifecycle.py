@@ -26,8 +26,6 @@ from a13n_service.infra.db import short_session, transaction
 from a13n_service.infra.errors import ServiceError
 from a13n_service.migrations.scratch import scratch_database
 from a13n_service.providers import envd
-from a13n_service.providers.browser.builtins import builtins
-from a13n_service.providers.environments.docker.definition import DOCKER
 from a13n_service.runs.browsers.tables import BrowserRow
 from a13n_service.runs.environments import external
 from a13n_service.runs.tables import InboxEntryRow, RunRow, ThreadRow
@@ -233,6 +231,10 @@ def test_first_setup_and_native_runs(monkeypatch, tmp_path, model_server):
                 "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
             }
         )
+        # Browser provider assembly uses POSIX-only fcntl. Load these fixtures only at runtime.
+        from a13n_service.providers.browser.builtins import builtins
+        from a13n_service.providers.environments.docker.definition import DOCKER
+
         browserbase = next(
             item for item in builtins(settings.browsers) if item.type == "browserbase"
         )
