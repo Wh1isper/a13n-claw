@@ -5,9 +5,12 @@ from typing import TypedDict
 from a13n_service.app_sdk import projects as app_projects
 from a13n_service.app_sdk import threads as app_threads
 from a13n_service.infra.errors import ServiceError
+from a13n_service.resources.environment_instances.tables import EnvironmentRow
+from a13n_service.resources.providers.tables import EnvironmentProviderRow
 from a13n_service.runs.runtime import Runtime
 from a13n_service.tenancy.authorize import Principal, WorkspaceScope
-from sqlalchemy import update
+from a13n_service.tenancy.provider_access import require_provider_access
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import egress
@@ -23,7 +26,7 @@ async def reserve_environment(
     name: str,
     claw_id: str,
 ) -> str:
-    return await app_projects.reserve_environment(
+    environment_id = await app_projects.reserve_environment(
         session,
         runtime,
         scope.workspace_id,
@@ -33,6 +36,19 @@ async def reserve_environment(
         template_id=template_id,
         name=name[:128],
     )
+    # Service 0.21.1's App SDK omits the Provider policy check. Check the actual
+    # reserved Provider before the caller commits and dispatch can observe the reservation.
+    provider_type = (
+        await session.scalars(
+            select(EnvironmentProviderRow.type)
+            .join(EnvironmentRow, EnvironmentRow.provider_id == EnvironmentProviderRow.id)
+            .where(EnvironmentRow.id == environment_id)
+        )
+    ).one()
+    await require_provider_access(
+        session, runtime.registry, scope.organization_id, "environment", provider_type
+    )
+    return environment_id
 
 
 async def reserve_browser(

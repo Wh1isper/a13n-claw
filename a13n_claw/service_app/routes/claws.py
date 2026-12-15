@@ -13,7 +13,7 @@ from a13n_service.resources.agents.tables import AgentRevisionRow, AgentRow
 from a13n_service.resources.environment_instances.tables import EnvironmentRow
 from a13n_service.resources.environment_templates.tables import EnvironmentTemplateRow
 from a13n_service.resources.models.tables import ModelRow
-from a13n_service.resources.providers.tables import BrowserProviderRow
+from a13n_service.resources.providers.tables import BrowserProviderRow, EnvironmentProviderRow
 from a13n_service.runs.browsers.tables import BrowserRow
 from a13n_service.runs.environments.schemas import EnvironmentFailure
 from a13n_service.runs.requests import CurrentRuntime
@@ -22,6 +22,7 @@ from a13n_service.runs.tables import RunRow, ThreadRow
 from a13n_service.tenancy.access import workspace_scope
 from a13n_service.tenancy.app_plugins import app_router
 from a13n_service.tenancy.authorize import WorkspaceScope
+from a13n_service.tenancy.provider_access import organization_policy, provider_available
 from a13n_service.tenancy.requests import Actor, WorkspaceId
 from a13n_service.tenancy.tables import GrantRow, PrincipalRow, WorkspaceRow
 from a13n_service.usage.schemas import ModelMetrics
@@ -380,7 +381,7 @@ async def project_resources(
     limit: PageSize = 50,
 ) -> ResourceChoices:
     async with short_session(runtime.storage) as session:
-        await workspace_scope(session, actor, workspace_id, "admin")
+        scope = await workspace_scope(session, actor, workspace_id, "admin")
         match kind:
             case "agent":
                 table = AgentRow
@@ -429,9 +430,22 @@ async def project_resources(
             case "template":
                 table = EnvironmentTemplateRow
                 identifier = EnvironmentTemplateRow.id
+                policy = await organization_policy(session, scope.organization_id)
+                available_types = [
+                    type_
+                    for type_ in runtime.registry.environments
+                    if provider_available(runtime.registry, "environment", type_, policy)
+                ]
                 filters = (
                     EnvironmentTemplateRow.workspace_id == workspace_id,
                     EnvironmentTemplateRow.enabled,
+                    select(EnvironmentProviderRow.id)
+                    .where(
+                        EnvironmentProviderRow.id == EnvironmentTemplateRow.provider_id,
+                        EnvironmentProviderRow.enabled,
+                        EnvironmentProviderRow.type.in_(available_types),
+                    )
+                    .exists(),
                 )
             case "browser":
                 table = BrowserRow
@@ -443,9 +457,16 @@ async def project_resources(
             case "browser_provider":
                 table = BrowserProviderRow
                 identifier = BrowserProviderRow.id
+                policy = await organization_policy(session, scope.organization_id)
+                available_types = [
+                    type_
+                    for type_ in runtime.registry.browsers
+                    if provider_available(runtime.registry, "browser", type_, policy)
+                ]
                 filters = (
                     BrowserProviderRow.workspace_id == workspace_id,
                     BrowserProviderRow.enabled,
+                    BrowserProviderRow.type.in_(available_types),
                 )
             case "model":
                 table = ModelRow
