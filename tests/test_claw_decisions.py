@@ -17,6 +17,7 @@ from pydantic_ai import ModelRetry
 from pydantic_ai.messages import ModelRequest, SystemPromptPart, ToolCallPart, UserPromptPart
 from pydantic_ai.tools import DeferredToolRequests, ToolDefinition, ToolDenied
 
+from a13n_claw.service_app import main_thread
 from a13n_claw.service_app.main_thread import safe_revision_config
 from a13n_claw.service_app.plugin import ClawCapability, ClawPlugin, Configuration
 
@@ -46,6 +47,46 @@ def test_main_and_worker_disable_async_questions(summarize, guard):
     config = AgentConfig(model="fixture", async_user_questions=True).model_dump(mode="json")
     safe = safe_revision_config(config, summarize=summarize, guard=guard)
     assert safe.async_user_questions is False
+
+
+@pytest.mark.parametrize("role", ["main", "worker"])
+def test_derived_revision_keeps_source_connection_tool_names(monkeypatch, role):
+    config = AgentConfig.model_validate(
+        {
+            "model": "fixture",
+            "connection_tools": [
+                {"connection_id": "conn_00000000000000000001", "tools": ["lookup"]},
+                {"connection_id": "conn_00000000000000000002", "tool_prefix": False},
+                {
+                    "connection_id": "conn_00000000000000000003",
+                    "tool_prefix": "my_search",
+                    "tool_prefix_explicit": False,
+                },
+            ],
+        }
+    )
+    revision = SimpleNamespace(id="source", config=config.model_dump(mode="json"))
+
+    async def publish(_session, _runtime, _workspace, *, mutate_config, **_kwargs):
+        derived = mutate_config(AgentConfig(model="other-default"))
+        legacy, raw, prefixed = derived.connection_tools
+        assert legacy == config.connection_tools[0].model_copy(update={"tool_prefix": False})
+        assert (raw, prefixed) == config.connection_tools[1:]
+        return SimpleNamespace(id="derived")
+
+    monkeypatch.setattr(main_thread.app_agents, "publish_derived_revision", publish)
+    actor = SimpleNamespace(id="actor")
+    scope = SimpleNamespace(workspace_id="workspace")
+    agent = SimpleNamespace(id="agent", builtin=False)
+    if role == "main":
+        prepared = main_thread.prepare_revision(None, None, actor, scope, agent, revision)
+    else:
+        prepared = main_thread.prepare_worker_revision(
+            None, None, actor, scope, agent, revision, {}
+        )
+
+    assert asyncio.run(prepared) == "derived"
+    assert "tool_prefix" not in revision.config["connection_tools"][0]
 
 
 def test_enable_shell_review_without_authored_reviewer():

@@ -176,6 +176,21 @@ def revision_is_safe(revision: AgentRevisionRow, shell_review: dict) -> bool:
     )
 
 
+def _preserve_connection_tool_names(config: AgentConfig) -> AgentConfig:
+    # Missing prefixes in stored revisions mean raw names. Publishing interprets
+    # omission as inheritance, so make that raw-name choice explicit in the copy.
+    return config.model_copy(
+        update={
+            "connection_tools": tuple(
+                selection.model_copy(update={"tool_prefix": False})
+                if selection.tool_prefix is None
+                else selection
+                for selection in config.connection_tools
+            )
+        }
+    )
+
+
 async def prepare_revision(
     session: AsyncSession,
     runtime: Runtime,
@@ -200,7 +215,7 @@ async def prepare_revision(
         app_id=APP_ID,
         actor_id=actor.id,
         agent_id=agent.id,
-        mutate_config=lambda _default: config,
+        mutate_config=lambda _default: _preserve_connection_tool_names(config),
         note="Claw Project context summary",
     )
     return published.id
@@ -259,7 +274,7 @@ async def prepare_worker_revision(
         app_id=APP_ID,
         actor_id=actor.id,
         agent_id=agent.id,
-        mutate_config=lambda _default: config,
+        mutate_config=lambda _default: _preserve_connection_tool_names(config),
         note="Claw safe Worker revision",
     )
     return published.id
