@@ -295,6 +295,15 @@ test("Fresh Schedule retry preserves the key until the payload changes", async (
   expect(submissions[2][1].prompt).toBe("Updated task");
 });
 
+test.each(["de", "es", "fr", "ja", "ko", "pt-BR"])(
+  "Claw uses English copy with the Console's %s locale",
+  async (language) => {
+    await mount(pagePath("overview"), defaultReply, language);
+    expect(await screen.findByRole("heading", { name: "Usage" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Connectors" })).toBeTruthy();
+  },
+);
+
 test("Dashboard presents compact usage before deliveries and has no composer", async () => {
   const { container } = await mount(pagePath("overview"));
   expect((await screen.findAllByTitle("1,200,000"))[0].textContent).toBe(

@@ -36,7 +36,7 @@ async def reserve_environment(
         template_id=template_id,
         name=name[:128],
     )
-    # Service 0.23.1's App SDK omits the Provider policy check. Check the actual
+    # The App SDK reservation omits the Provider policy check. Check the actual
     # reserved Provider before the caller commits and dispatch can observe the reservation.
     provider_type = (
         await session.scalars(
