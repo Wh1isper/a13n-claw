@@ -28,9 +28,12 @@ Use [Console](./console.md) to trace any issue from arrival to execution:
 
 ## Upgrading A13n Service and Claw
 
-Claw and A13n Service share a minor compatibility line (for example, Claw `0.24.x` runs on Service `>=0.24.0,<0.25.0`).
+Claw and A13n Service share a minor compatibility line (for example, Claw `0.25.x` runs on Service `>=0.25.0,<0.26.0`).
 
 - Upgrade the container image (or wheel pair) to matching minor versions. Service applies Claw's AppDatabase migrations automatically on `all` or `control` startup.
+- **Upgrading from Service 0.24.0 to 0.25.0:** Back up PostgreSQL and the Service encryption key, pause admission, drain active work, and upgrade Control and Workers together. Service and Claw retain their existing database schemas.
+  - **Independently managed HTTP Envd:** Upgrade the daemon to `0.12.1` after draining work. That daemon reports the Device and generation when a Session is missing or expired, giving Service the evidence it needs to recover. Updating the Python client does not update the daemon. Check the outcome of interrupted commands before retrying them.
+  - **Existing Docker Environments:** New instances use the `0.12.1` sandbox image when the recipe leaves the image unset. Existing instances retain their resolved image. Back up or move Project files, update templates that pin an older image, and recreate the affected instances. [Rebind the Claw Project](./console.md#settings) when Main and shared Worker Threads are idle and pending native messages are cleared. Check controlled egress and re-enable connector credential injection as needed.
 - **Upgrading from Service 0.23.1 to 0.24.0:** Back up PostgreSQL and the Service encryption key, pause Run admission, drain or resolve active and waiting Runs, and upgrade Control and Workers together. The Service migration head remains `8f99cb02db7a`, and Claw's AppDatabase schema is unchanged.
   - **Envd:** Service 0.24 uses EIP 1.0 with Envd Client 0.12. Upgrade independently managed daemons to Envd 0.12.0 before reconnecting them. For reverse WebSocket Environments, raise any custom `A13N_CLIENT_ENVIRONMENTS__MESSAGE_BYTES` value below 4096 to at least 4096 bytes before starting Service.
   - **Existing Docker Environments:** Instances retain their resolved image. Back up the Project files, update templates that pin older images, and replace instances that still use Envd 0.11.0 with instances based on 0.12.0. [Rebind the Claw Project](./console.md#settings) after Main and shared Worker Threads are idle and their pending native messages are cleared. Rebinding changes the Environment for future Runs; restore or move the files separately. Re-enable connector credential injection as needed and verify the replacement supports controlled egress.

@@ -1,8 +1,8 @@
 # Inherit the selected Service runtime and health check.
-ARG SERVICE_IMAGE=ghcr.io/converge-ai-labs/a13n-service:0.24.0@sha256:ea348265ce3927e8fa821d8ddef94376229d926a6b659cae6b1079a96a28ac64
+ARG SERVICE_IMAGE=ghcr.io/converge-ai-labs/a13n-service:0.25.0@sha256:8f73f1ec373725c2ff9d26fcd5ed2c60ff655ddfe7545eb66bf2f976901fa70b
 FROM ${SERVICE_IMAGE}
 ARG BUILD_VERSION=0.0.0
-ARG SERVICE_VERSION=0.24.0
+ARG SERVICE_VERSION=0.25.0
 ENV A13N_PLUGINS__BOOTSTRAP_ENABLED_APPS='["a13n.claw"]'
 LABEL org.opencontainers.image.title="a13n Claw" \
       org.opencontainers.image.source="https://github.com/Wh1isper/a13n-claw" \
