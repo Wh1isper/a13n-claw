@@ -22,13 +22,17 @@ from a13n_harness.environment.models import (
 from a13n_harness.environment.operations import EnvironmentOperations
 from a13n_service.app import build_app
 from a13n_service.app_definitions import AppDefinition, InstalledApp, discover_apps
-from a13n_service.infra.db import short_session, transaction
+from a13n_service.app_sdk.threads import get_thread_activity
+from a13n_service.infra.db import now, short_session, transaction
 from a13n_service.infra.errors import ServiceError
 from a13n_service.migrations.scratch import scratch_database
 from a13n_service.providers import envd
+from a13n_service.runs import accept as native_accept
+from a13n_service.runs import inbox as native_inbox
 from a13n_service.runs.browsers.tables import BrowserRow
 from a13n_service.runs.environments import external
 from a13n_service.runs.tables import InboxEntryRow, RunRow, ThreadRow
+from a13n_service.runs.threads import get_thread
 from a13n_service.settings import Database, Settings
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -814,17 +818,41 @@ def exercise_lifecycle(
             return set((await session.scalars(select(BrowserRow.id))).all())
 
     busy_id = "entry_" + uuid4().hex
+    busy_thread_id = main["thread_id"]
+
+    async def drain_fixture_mail():
+        async with transaction(runtime.storage) as session:
+            await inbox.lock_claw(session, ws, claw["id"])
+            await session.execute(
+                update(InboxItem)
+                .where(InboxItem.claw_id == claw["id"], InboxItem.read_at.is_(None))
+                .values(read_at=datetime.now(UTC))
+            )
+
+    async def main_activity():
+        async with short_session(runtime.storage) as session:
+            return await get_thread_activity(session, ws, busy_thread_id)
+
+    # Retire existing fixture mail so the seal hook cannot wake Main again.
+    client.portal.call(drain_fixture_mail)
+    eventually(
+        lambda: client.portal.call(main_activity),
+        lambda activity: activity.eligible and not activity.has_pending_native_entries,
+    )
 
     async def set_busy(busy):
         async with transaction(runtime.storage) as session:
+            # Inbox writes touch the Thread; lock it first, as Service does on withdrawal.
+            thread = await get_thread(session, ws, busy_thread_id, lock=True, history=False)
             if busy:
+                assert thread.current_run_id is None
                 source = await session.get_one(RunRow, main["id"])
                 session.add(
                     InboxEntryRow(
                         id=busy_id,
                         organization_id=org,
                         workspace_id=ws,
-                        thread_id=main["thread_id"],
+                        thread_id=thread.id,
                         kind="child_message",
                         delivery="next_run",
                         position=999999,
@@ -838,23 +866,30 @@ def exercise_lifecycle(
                     )
                 )
             else:
-                entry = await session.get_one(InboxEntryRow, busy_id)
-                entry.status = "withdrawn"
-                entry.finished_at = datetime.now(UTC)
+                await native_inbox.withdraw_entry(session, thread, busy_id, at=await now(session))
 
     before = client.portal.call(browser_ids)
-    client.portal.call(set_busy, True)
-    try:
-        busy = client.patch(
-            update_url, json={"environment_id": shared["id"], "browser_provider_id": provider["id"]}
+    auto_startable = native_inbox.auto_startable
+    # Keep only the synthetic entry pending while the real advancer can process other entries.
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            native_inbox, "auto_startable", lambda: auto_startable() & (InboxEntryRow.id != busy_id)
         )
-        assert busy.status_code == 409, busy.text
-        assert (
-            busy.json()["error"]["details"]["reason"] == "environment_rebind_requires_idle_threads"
-        )
-        assert client.portal.call(browser_ids) == before
-    finally:
-        client.portal.call(set_busy, False)
+        client.portal.call(set_busy, True)
+        try:
+            client.portal.call(native_accept.advance, runtime, busy_thread_id)
+            busy = client.patch(
+                update_url,
+                json={"environment_id": shared["id"], "browser_provider_id": provider["id"]},
+            )
+            assert busy.status_code == 409, busy.text
+            assert (
+                busy.json()["error"]["details"]["reason"]
+                == "environment_rebind_requires_idle_threads"
+            )
+            assert client.portal.call(browser_ids) == before
+        finally:
+            client.portal.call(set_busy, False)
     reserved = client.patch(update_url, json={"browser_provider_id": provider["id"]})
     assert reserved.status_code == 200, reserved.text
     reserved_id = reserved.json()["browser_id"]
@@ -1125,15 +1160,6 @@ def exercise_lifecycle(
 
     inspectable = post(f"{base}/claws", {**config, "name": "Schedule controls"})
     inspect_path = f"{base}/claws/{inspectable['id']}"
-
-    async def drain_fixture_mail():
-        async with transaction(runtime.storage) as session:
-            await inbox.lock_claw(session, ws, claw["id"])
-            await session.execute(
-                update(InboxItem)
-                .where(InboxItem.claw_id == claw["id"], InboxItem.read_at.is_(None))
-                .values(read_at=datetime.now(UTC))
-            )
 
     client.portal.call(drain_fixture_mail)
     eventually(lambda: read(f"/threads/{main['thread_id']}"), lambda row: not row["current_run_id"])
