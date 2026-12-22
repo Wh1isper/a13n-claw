@@ -8,8 +8,8 @@ license-files = ["LICENSE"]
 authors = [{name = "Wh1isper"}]
 requires-python = ">=3.13"
 dependencies = [
-  "a13n-service>=1.0.1,<1.1.0",
-  "a13n-harness>=1.0.1,<2.0.0",
+  "a13n-service>=1.1.0,<1.2.0",
+  "a13n-harness>=1.1.0,<2.0.0",
   "a13n-envd-client>=1.0.0,<1.1.0",
   "a13n-logging>=1.0.0,<2.0.0",
   "alembic>=1.17.1,<2",
@@ -19,7 +19,7 @@ dependencies = [
   "pydantic>=2.12,<3",
   "pydantic-ai-slim>=2.82,<3",
   "redis>=8.1,<9",
-  "sqlalchemy>=2.0.41,<2.1",
+  "sqlalchemy>=2.0.41,<2.2",
   "websockets>=15,<16",
 ]
 classifiers = [

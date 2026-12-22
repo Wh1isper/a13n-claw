@@ -285,20 +285,17 @@ async def list_occurrences(
     )
     item_ids = {row.item_id for row in rows if row.item_id is not None}
     links = (
-        dict(
-            (
-                await session.execute(
-                    select(Delivery.item_id, Delivery.id).where(
-                        Delivery.claw_id == claw.id,
-                        Delivery.item_id.in_(item_ids),
-                        Delivery.status == "accepted",
-                        Delivery.created_at >= await now(session) - inbox.HISTORY_AGE,
-                    )
+        {
+            item_id: delivery_id
+            for item_id, delivery_id in await session.execute(
+                select(Delivery.item_id, Delivery.id).where(
+                    Delivery.claw_id == claw.id,
+                    Delivery.item_id.in_(item_ids),
+                    Delivery.status == "accepted",
+                    Delivery.created_at >= await now(session) - inbox.HISTORY_AGE,
                 )
             )
-            .tuples()
-            .all()
-        )
+        }
         if item_ids
         else {}
     )
