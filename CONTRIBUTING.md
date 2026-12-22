@@ -42,7 +42,7 @@ Edit the Markdown files under `docs/content/` and keep `meta.json` navigation al
 
 ## Releases
 
-Claw `0.Y.Z` targets Service `>=0.Y.M,<0.(Y+1).0`. PR CI uses the locked Service patch; the main-branch `:dev` image resolves the latest stable compatible patch. Tagged release images use the locked Service patch and matching digest-pinned runtime. Source version is always `0.0.0`. Stable tags use `release/a13n-claw-vX.Y.Z`; RC tags use `release/a13n-claw-vX.Y.Z-rc.N`, with a positive `N`. Python metadata normalizes RC versions to `X.Y.ZrcN`. Never commit a release-only version bump.
+Claw and Service share a major and minor version and release patches independently. Claw's `pyproject.toml` declares the supported Service range for that line. PR CI uses the locked Service patch; the main-branch `:dev` image resolves the latest stable compatible patch. Tagged release images use the locked Service patch and matching digest-pinned runtime. Source version is always `0.0.0`. Stable tags use `release/a13n-claw-vX.Y.Z`; RC tags use `release/a13n-claw-vX.Y.Z-rc.N`, with a positive `N`. Python metadata normalizes RC versions to `X.Y.ZrcN`. Never commit a release-only version bump.
 
 Only tag a commit on `main` with successful **CI** and **Site** workflow runs. Release automation verifies those successful checks for the tagged commit, prepares the version in an ephemeral checkout, builds the wheel and sdist, publishes to PyPI, publishes the same wheel as a non-root GHCR image, and creates a GitHub Release with generated notes and both Python artifacts. Stable images also update `latest`; RC images do not. Publication is not a deployment of an agent service.
 

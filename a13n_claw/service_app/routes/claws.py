@@ -220,37 +220,29 @@ async def list_claws(
             return ClawList(items=[], next_cursor=next_cursor, total=total or 0)
 
         ids = [row.id for row in rows]
-        unread = dict(
-            (
-                await session.execute(
-                    select(InboxItem.claw_id, func.count())
-                    .where(InboxItem.claw_id.in_(ids), InboxItem.read_at.is_(None))
-                    .group_by(InboxItem.claw_id)
-                )
+        unread = {
+            claw_id: count
+            for claw_id, count in await session.execute(
+                select(InboxItem.claw_id, func.count())
+                .where(InboxItem.claw_id.in_(ids), InboxItem.read_at.is_(None))
+                .group_by(InboxItem.claw_id)
             )
-            .tuples()
-            .all()
-        )
-        connector_counts = dict(
-            (
-                await session.execute(
-                    select(Connector.claw_id, func.count())
-                    .where(Connector.claw_id.in_(ids))
-                    .group_by(Connector.claw_id)
-                )
+        }
+        connector_counts = {
+            claw_id: count
+            for claw_id, count in await session.execute(
+                select(Connector.claw_id, func.count())
+                .where(Connector.claw_id.in_(ids))
+                .group_by(Connector.claw_id)
             )
-            .tuples()
-            .all()
-        )
+        }
         schedule_counts = {
             claw_id: (count, enabled)
-            for claw_id, count, enabled in (
-                await session.execute(
-                    select(Schedule.claw_id, func.count(), func.count().filter(Schedule.enabled))
-                    .where(Schedule.claw_id.in_(ids), Schedule.deleted_at.is_(None))
-                    .group_by(Schedule.claw_id)
-                )
-            ).tuples()
+            for claw_id, count, enabled in await session.execute(
+                select(Schedule.claw_id, func.count(), func.count().filter(Schedule.enabled))
+                .where(Schedule.claw_id.in_(ids), Schedule.deleted_at.is_(None))
+                .group_by(Schedule.claw_id)
+            )
         }
         # Read only the projected native fields for this page, with no per-Claw calls.
         native = {
@@ -891,17 +883,14 @@ async def usage(
     keys = {group.model for group in groups if group.model is not None}
     async with short_session(runtime.storage) as session:
         model_ids = (
-            dict(
-                (
-                    await session.execute(
-                        select(ModelRow.key, ModelRow.id).where(
-                            ModelRow.workspace_id == workspace_id, ModelRow.key.in_(keys)
-                        )
+            {
+                key: model_id
+                for key, model_id in await session.execute(
+                    select(ModelRow.key, ModelRow.id).where(
+                        ModelRow.workspace_id == workspace_id, ModelRow.key.in_(keys)
                     )
                 )
-                .tuples()
-                .all()
-            )
+            }
             if keys
             else {}
         )

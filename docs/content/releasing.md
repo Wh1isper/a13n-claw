@@ -7,7 +7,7 @@ a13n Claw publishes three synchronized artifacts from every release tag: a Pytho
 
 ## Version alignment with A13n Service
 
-Claw and A13n Service share a minor compatibility line with independent patch releases—for example, Claw `1.0.x` declares `a13n-service>=1.0.1,<1.1.0` in `pyproject.toml`.
+Claw and A13n Service share a minor compatibility line with independent patch releases—for example, Claw `1.1.x` declares `a13n-service>=1.1.0,<1.2.0` in `pyproject.toml`.
 
 - `pyproject.toml` keeps version `0.0.0` in Git; the release workflow injects the exact tag version during build.
 - PR CI and tagged releases build against the locked Service patch in `uv.lock` and matching digest-pinned base image in `deploy/docker/service-image.lock`. When updating those pins, `make image-check` verifies that Claw preserves the base image's SQLAlchemy, Alembic, FastAPI, and Starlette versions.
