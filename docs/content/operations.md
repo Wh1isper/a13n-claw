@@ -28,9 +28,11 @@ Use [Console](./console.md) to trace any issue from arrival to execution:
 
 ## Upgrading A13n Service and Claw
 
-Claw and A13n Service share a minor compatibility line (for example, Claw `0.25.x` runs on Service `>=0.25.0,<0.26.0`).
+Claw and A13n Service share a minor compatibility line (for example, Claw `1.0.x` runs on Service `>=1.0.1,<1.1.0`).
 
 - Upgrade the container image (or wheel pair) to matching minor versions. Service applies Claw's AppDatabase migrations automatically on `all` or `control` startup.
+- **Upgrading from Service 0.25.0 to 1.0.1:** Back up PostgreSQL and the Service encryption key, pause admission, drain active work, and upgrade Control and Workers together. Service and Claw retain their existing database schemas. Start with Service `1.0.1`, which fixes Environment creation and Schedule submission failures.
+  - **Envd:** Update independently managed daemons to `1.0.0` after draining work. New Docker Environments use the `1.0.0` sandbox image when the recipe leaves the image unset. Existing instances retain their resolved image. To move an existing Project to an updated image, preserve its files, update templates that pin the older image, recreate the affected instance, and [rebind the idle Project](./console.md#settings). Check controlled egress and connector credential injection on the replacement.
 - **Upgrading from Service 0.24.0 to 0.25.0:** Back up PostgreSQL and the Service encryption key, pause admission, drain active work, and upgrade Control and Workers together. Service and Claw retain their existing database schemas.
   - **Independently managed HTTP Envd:** Upgrade the daemon to `0.12.1` after draining work. That daemon reports the Device and generation when a Session is missing or expired, giving Service the evidence it needs to recover. Updating the Python client does not update the daemon. Check the outcome of interrupted commands before retrying them.
   - **Existing Docker Environments:** New instances use the `0.12.1` sandbox image when the recipe leaves the image unset. Existing instances retain their resolved image. Back up or move Project files, update templates that pin an older image, and recreate the affected instances. [Rebind the Claw Project](./console.md#settings) when Main and shared Worker Threads are idle and pending native messages are cleared. Check controlled egress and re-enable connector credential injection as needed.

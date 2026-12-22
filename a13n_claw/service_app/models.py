@@ -19,7 +19,9 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, query_expression
+from sqlalchemy.schema import conv
 
 from .project_cli import UpdateState
 
@@ -42,12 +44,23 @@ class Base(DeclarativeBase):
     metadata = database.metadata
 
 
+def _inbox_limit_check(column: str) -> CheckConstraint:
+    # Match the names rendered by the initial migration. Alembic 1.19.1
+    # compares CHECK names before SQLAlchemy's usual DDL truncation.
+    name = conv(f"{database.name('claws')}__ck_{database.name(f'{column}_ck')}")
+    preparer = postgresql.dialect().identifier_preparer
+    return CheckConstraint(
+        f"{column} BETWEEN 1 AND 10000",
+        name=conv(preparer.truncate_and_render_constraint_name(name)),
+    )
+
+
 class Claw(Base):
     __tablename__ = database.name("claws")
     __table_args__ = (
         Index(database.name("claw_feed_idx"), "workspace_id", "created_at", "id"),
-        CheckConstraint("unread_limit BETWEEN 1 AND 10000", name=database.name("unread_limit_ck")),
-        CheckConstraint("read_limit BETWEEN 1 AND 10000", name=database.name("read_limit_ck")),
+        _inbox_limit_check("unread_limit"),
+        _inbox_limit_check("read_limit"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
