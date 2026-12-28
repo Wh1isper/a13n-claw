@@ -15,7 +15,7 @@ from a13n_harness.tools._output import (
     _apply_result_policy,
     _scan_json,
 )
-from a13n_harness.tools.invocation import _UNMANAGED_OUTPUT_POLICY
+from a13n_harness.tools.metadata import UNMANAGED_OUTPUT_POLICY
 from a13n_service.infra.db import Storage, short_session, transaction
 from a13n_service.tenancy.tables import OrganizationRow, WorkspaceRow
 from pydantic_ai import ModelRetry, RunContext
@@ -192,7 +192,7 @@ def test_open_retained_item_exact_pages_and_first_read_feedback(tool_db, ctx, mo
             page = first
             while True:
                 assert_tool_budget(page)
-                assert await _apply_result_policy(page, _UNMANAGED_OUTPUT_POLICY) == page
+                assert await _apply_result_policy(page, UNMANAGED_OUTPUT_POLICY) == page
                 assert page["content_length"] == len(body) and page["offset"] == offset
                 pieces.append(page["content"])
                 if not page["truncated"]:

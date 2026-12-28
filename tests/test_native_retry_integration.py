@@ -155,7 +155,10 @@ def test_native_retry_concurrent_admission_and_lineage(monkeypatch, tmp_path):
                         "redis": {"url": redis},
                         "encryption": {"key_file": tmp_path / "key"},
                         "objects": {"root": tmp_path / "objects"},
-                        "providers": {"http_origins": [model_url]},
+                        "providers": {
+                            "http_origins": [model_url],
+                            "private_network_access": "allow_local",
+                        },
                         "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
                     }
                 )

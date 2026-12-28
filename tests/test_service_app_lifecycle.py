@@ -231,7 +231,7 @@ def test_first_setup_and_native_runs(monkeypatch, tmp_path, model_server):
                 "redis": {"url": redis_url},
                 "encryption": {"key_file": tmp_path / "key"},
                 "objects": {"root": tmp_path / "objects"},
-                "providers": {"http_origins": [model_url]},
+                "providers": {"http_origins": [model_url], "private_network_access": "allow_local"},
                 "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
             }
         )
