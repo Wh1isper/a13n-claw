@@ -3,11 +3,11 @@ title: Releasing
 description: Release environments, version alignment with A13n Service, publishing workflow, and post-release verification.
 ---
 
-a13n Claw publishes three synchronized artifacts from every release tag: a Python package on PyPI, a multi-architecture container image (`linux/amd64` and `linux/arm64`) on GHCR, and a GitHub Release with generated notes. The documentation site deploys automatically from `main` to Cloudflare Workers (`https://a13n-claw.wh1isper.top`).
+A13n Claw publishes a GitHub Release with generated notes, a wheel, and a source distribution. Once GitHub serves both validated artifacts, the workflow publishes the same distributions to PyPI and packages the same wheel in a multi-architecture GHCR image (`linux/amd64` and `linux/arm64`). The documentation site deploys automatically from `main` to Cloudflare Workers (`https://a13n-claw.wh1isper.top`).
 
 ## Version alignment with A13n Service
 
-Claw and A13n Service share a minor compatibility line with independent patch releases—for example, Claw `1.1.x` declares `a13n-service>=1.1.0,<1.2.0` in `pyproject.toml`.
+Claw and A13n Service share a minor compatibility line with independent patch releases—for example, Claw `1.9.x` declares `a13n-service>=1.9.0,<1.10.0` in `pyproject.toml`.
 
 - `pyproject.toml` keeps version `0.0.0` in Git; the release workflow injects the exact tag version during build.
 - PR CI and tagged releases build against the locked Service patch in `uv.lock` and matching digest-pinned base image in `deploy/docker/service-image.lock`. When updating those pins, `make image-check` verifies that Claw preserves the base image's SQLAlchemy, Alembic, FastAPI, and Starlette versions.
@@ -37,7 +37,7 @@ git tag release/a13n-claw-vX.Y.Z
 git push origin release/a13n-claw-vX.Y.Z
 ```
 
-3. Monitor the **Release** workflow until all jobs complete (PyPI publish, multi-arch GHCR image build & push, and GitHub Release creation).
+3. Monitor the **Release** workflow: artifact build and validation → public GitHub Release → PyPI → GHCR. The GitHub Release appears before the official image is ready.
 
 ## Post-release verification and recovery
 
@@ -54,4 +54,6 @@ Verify the published GHCR manifest and anonymous pull:
 docker buildx imagetools inspect ghcr.io/wh1isper/a13n-claw:X.Y.Z
 ```
 
-If a release job fails transiently, diagnose the failure and use **Re-run failed jobs** (`uv publish --check-url` tolerates an already-published version and existing GitHub Releases stay intact). Keep tags immutable; cut a new patch version whenever source changes are required.
+For a transient failure, inspect the failed job and which channels already published. Use **Re-run failed jobs** to reuse the original `python-dist` artifact. The workflow accepts an existing public GitHub Release when both asset SHA-256 digests match the original build. PyPI similarly checks existing files before retrying an upload.
+
+If a draft or incomplete release blocks the workflow, retrieve the original validated `python-dist` artifact from the successful build job. Confirm the tag and release type. For a draft, attach both original files and publish it, then rerun the failed job. For an already public release, restore missing files only if GitHub permits it and you can verify the original bytes. If a public release has different bytes, the original artifacts are unavailable, or immutable release settings prevent repair, cut a new patch version. Keep the existing tag unchanged.

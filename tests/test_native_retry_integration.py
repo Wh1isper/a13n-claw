@@ -155,7 +155,10 @@ def test_native_retry_concurrent_admission_and_lineage(monkeypatch, tmp_path):
                         "redis": {"url": redis},
                         "encryption": {"key_file": tmp_path / "key"},
                         "objects": {"root": tmp_path / "objects"},
-                        "providers": {"http_origins": [model_url]},
+                        "providers": {
+                            "http_origins": [model_url],
+                            "private_network_access": "allow_local",
+                        },
                         "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
                     }
                 )
@@ -264,9 +267,7 @@ def exercise_retry(client, model_url, retry_entered, release_retry, scripted, mo
             "credential": "secret",
         },
     )
-    delivery = post(
-        path + "/input", {"content": "Fail this run"}, headers={"Idempotency-Key": uuid4().hex}
-    )
+    post(path + "/input", {"content": "Fail this run"}, headers={"Idempotency-Key": uuid4().hex})
 
     def wait_for(read_value, condition):
         until = time.monotonic() + 35
@@ -277,11 +278,10 @@ def exercise_retry(client, model_url, retry_entered, release_retry, scripted, mo
             time.sleep(0.1)
         pytest.fail(f"Timed out: {value!r}")
 
-    delivery = wait_for(
-        lambda: read(path + "/deliveries/" + delivery["delivery_id"]), lambda row: row["run_id"]
-    )
-    failed = wait_for(lambda: read("/runs/" + delivery["run_id"]), lambda row: row["sealed_at"])
-    assert failed["status"] == "failed", failed
+    # A maintenance wake can reach Main before input notification links the Delivery.
+    overview = wait_for(lambda: read(path), lambda row: row["main"] and row["main"]["last_run_id"])
+    failed = read("/runs/" + overview["main"]["last_run_id"])
+    assert failed["status"] == "failed" and failed["sealed_at"], failed
     token, card_id = "synthetic-retry-token", "lrc_" + uuid4().hex
 
     async def setup_card():

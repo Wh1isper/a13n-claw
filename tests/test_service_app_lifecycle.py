@@ -231,7 +231,7 @@ def test_first_setup_and_native_runs(monkeypatch, tmp_path, model_server):
                 "redis": {"url": redis_url},
                 "encryption": {"key_file": tmp_path / "key"},
                 "objects": {"root": tmp_path / "objects"},
-                "providers": {"http_origins": [model_url]},
+                "providers": {"http_origins": [model_url], "private_network_access": "allow_local"},
                 "plugins": {"bootstrap_enabled_apps": ["a13n.claw"]},
             }
         )
@@ -843,7 +843,7 @@ def exercise_lifecycle(
     async def set_busy(busy):
         async with transaction(runtime.storage) as session:
             # Inbox writes touch the Thread; lock it first, as Service does on withdrawal.
-            thread = await get_thread(session, ws, busy_thread_id, lock=True, history=False)
+            thread = await get_thread(session, ws, busy_thread_id, lock=True)
             if busy:
                 assert thread.current_run_id is None
                 source = await session.get_one(RunRow, main["id"])

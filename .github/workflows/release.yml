@@ -69,9 +69,74 @@ jobs:
           name: python-dist
           path: dist/*
           if-no-files-found: error
+  github-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-dist
+          path: dist
+      - name: Publish and verify the release with both distributions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          sources=(dist/*.tar.gz)
+          if (( ${#wheels[@]} != 1 || ${#sources[@]} != 1 )); then
+            echo "Expected one validated wheel and one source distribution." >&2
+            exit 1
+          fi
+          assets=("${wheels[0]}" "${sources[0]}")
+          prerelease=false
+          args=()
+          if [[ "$VERSION" == *-rc.* ]]; then
+            prerelease=true
+            args+=(--prerelease)
+          fi
+
+          # A successful list includes drafts. Auth, pagination and parse failures stop publication.
+          matches=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -ce --arg tag "$GITHUB_REF_NAME" '
+              if type == "array" and length > 0 and all(.[]; type == "array")
+                and all(.[][]; (.tag_name | type) == "string")
+              then [.[][] | select(.tag_name == $tag)]
+              else error("Expected paginated GitHub releases") end')
+          case "$(jq length <<< "$matches")" in
+            0)
+              gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+                --verify-tag --generate-notes --title "a13n Claw $VERSION" "${args[@]}"
+              release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/${GITHUB_REF_NAME//\//%2F}")
+              ;;
+            1) release=$(jq '.[0]' <<< "$matches") ;;
+            *) echo "Multiple releases match $GITHUB_REF_NAME; inspect them before retrying." >&2; exit 1 ;;
+          esac
+          if ! jq -e --arg tag "$GITHUB_REF_NAME" --argjson prerelease "$prerelease" \
+            '.tag_name == $tag and .draft == false and .published_at != null and .prerelease == $prerelease' \
+            <<< "$release" > /dev/null; then
+            echo "Expected a published release with the matching tag and prerelease status." >&2
+            exit 1
+          fi
+          for asset in "${assets[@]}"; do
+            hash=$(sha256sum "$asset")
+            if ! jq -e --arg name "${asset##*/}" --arg digest "sha256:${hash%% *}" \
+              'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $digest)' \
+              <<< "$release" > /dev/null; then
+              echo "Missing or mismatched release asset: ${asset##*/}" >&2
+              exit 1
+            fi
+          done
+          echo "Published GitHub Release verified against both validated distributions."
   publish-python:
     name: Publish to PyPI
-    needs: build
+    needs: github-release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
@@ -139,33 +204,3 @@ jobs:
             SERVICE_IMAGE=${{ steps.service.outputs.image }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-  github-release:
-    name: Create GitHub Release
-    needs: [build, publish-python, publish-image]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: python-dist
-          path: dist
-      - name: Create release after all publication channels complete
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.build.outputs.version }}
-        shell: bash
-        run: |
-          # List failure is fatal; do not mistake an authorization error for absence.
-          existing=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
-          if printf '%s\n' "$existing" | grep -Fxq "$GITHUB_REF_NAME"; then
-            echo "Release already exists; leaving it unchanged."
-            exit 0
-          fi
-          args=()
-          if [[ "$VERSION" == *-rc.* ]]; then args+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "a13n Claw $VERSION" "${args[@]}"

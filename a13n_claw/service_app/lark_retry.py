@@ -283,7 +283,7 @@ async def retry(
         if card.state not in ("pending", "sent") or not claw.main_thread_id:
             return False
         thread = await get_thread(
-            session, claw.workspace_id, claw.main_thread_id, lock="acceptance", history=False
+            session, claw.workspace_id, claw.main_thread_id, lock="acceptance"
         )
         run = await session.get(RunRow, card.run_id)
         if (
