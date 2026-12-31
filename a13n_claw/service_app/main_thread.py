@@ -477,7 +477,7 @@ async def _wake(
     last: RunRow | None = None
     if claw.main_thread_id is not None:
         thread = await get_thread(
-            session, claw.workspace_id, claw.main_thread_id, lock="acceptance", history=False
+            session, claw.workspace_id, claw.main_thread_id, lock="acceptance"
         )
         if completed_run_id is not None and (
             thread.last_run_id != completed_run_id or thread.current_run_id is not None

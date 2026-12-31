@@ -843,7 +843,7 @@ def exercise_lifecycle(
     async def set_busy(busy):
         async with transaction(runtime.storage) as session:
             # Inbox writes touch the Thread; lock it first, as Service does on withdrawal.
-            thread = await get_thread(session, ws, busy_thread_id, lock=True, history=False)
+            thread = await get_thread(session, ws, busy_thread_id, lock=True)
             if busy:
                 assert thread.current_run_id is None
                 source = await session.get_one(RunRow, main["id"])
