@@ -28,9 +28,10 @@ Use [Console](./console.md) to trace any issue from arrival to execution:
 
 ## Upgrading A13n Service and Claw
 
-Claw and A13n Service share a minor compatibility line (for example, Claw `1.8.x` runs on Service `>=1.8.1,<1.9.0`).
+Claw and A13n Service share a minor compatibility line (for example, Claw `1.9.x` runs on Service `>=1.9.0,<1.10.0`).
 
 - Upgrade the container image (or wheel pair) to matching minor versions. Service applies Claw's AppDatabase migrations automatically on `all` or `control` startup.
+- **Upgrading from Claw and Service 1.8.1 to 1.9.0:** Back up PostgreSQL and preserve the Service encryption key. Pause intake and schedules, drain active work, then upgrade Control and Workers together. Service migration `2345760f1c86` updates the Browser and Desktop control triggers so background viewer renewals leave control ETags stable. The Claw AppDatabase schema is unchanged. Verify Claw opens in Console and exercise any Browser or Desktop sessions your deployment uses before resuming intake.
 - **Upgrading from Claw and Service 1.6.1 to 1.8.1:** Back up PostgreSQL and keep the same Service encryption key. Pause connector intake and schedules, drain active work, and upgrade Control and Workers together. Service and Claw retain their database schemas. Verify that Claw opens in Console and that Main can process a new Inbox item before resuming intake.
   - **Envd:** Service 1.8.1 defaults new Docker Environments without a pinned image to the Envd `1.2.2` sandbox. Existing instances retain their resolved image. Update independently managed Envd daemons separately; verify Project shell access and Controlled HTTPS Egress after changing the daemon or replacing an instance.
 - **Upgrading from Claw and Service 1.1.x to 1.6.1:** Back up PostgreSQL and the Service encryption key. Pause schedules and new submissions, including connector intake at its source. On the old version, drain queued and active Runs and pending schedule occurrences, and resolve waiting Runs and tool calls. Stop all old replicas before running migrations and start Control and Workers on the same new version. Service migrates Sessions and egress credentials; Claw's AppDatabase schema is unchanged.
